@@ -1,0 +1,849 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="data:,">
+<title>Clips IA Gratis</title>
+<style>
+:root{--bg:#120e24;--panel:#1d1738;--panel2:#261d4a;--line:#3a2f6e;--txt:#f4f1ff;--mut:#b9b0dd;--lime:#c6f542;--vio:#8b5cf6;--pink:#ff5fa2;--bad:#ff7a7a;--r:18px}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:radial-gradient(900px 500px at 85% -10%,#3b2470 0,transparent 60%),radial-gradient(700px 420px at -10% 30%,#243b12 0,transparent 55%),var(--bg);color:var(--txt);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px))}
+main{max-width:1080px;margin:0 auto;padding:20px 16px 56px}
+h1{font-size:clamp(30px,6vw,52px);line-height:1.05;margin:8px 0 10px;letter-spacing:-.02em}
+h1 .hl{color:var(--lime)} h2{font-size:22px;margin:0 0 6px} h3{margin:0 0 4px;font-size:18px}
+p{margin:6px 0}.mut{color:var(--mut)}.small{font-size:13.5px}
+.badge{display:inline-block;background:#2c2154;border:1px solid var(--line);color:var(--lime);border-radius:999px;padding:4px 12px;font-size:13px;font-weight:700}
+.card{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:var(--r);padding:18px;margin:18px 0}
+.step{display:flex;gap:12px;align-items:flex-start}.num{flex:0 0 auto;width:34px;height:34px;border-radius:50%;background:var(--lime);color:#1a2405;font-weight:900;display:grid;place-items:center;font-size:17px}
+#drop{border:2px dashed #5b4a9e;border-radius:var(--r);padding:28px 16px;text-align:center;cursor:pointer;background:#181130;transition:border-color .15s,background .15s}
+#drop.over{border-color:var(--lime);background:#1e2a10}
+#drop b{font-size:19px}#fileName{color:var(--lime);font-weight:700;word-break:break-all}
+button{font:inherit;font-weight:800;border:0;border-radius:14px;padding:13px 18px;min-height:48px;cursor:pointer;background:#332763;color:var(--txt)}
+button:active{transform:scale(.98)}button:disabled{opacity:.45;cursor:not-allowed}
+.primary{background:var(--lime);color:#1a2405;font-size:18px;width:100%}
+.ghost{background:#2a2060}.mini{padding:9px 13px;min-height:42px;font-size:14.5px;border-radius:11px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:14px}
+label.f{display:block;font-size:13.5px;color:var(--mut);font-weight:700}
+select,input[type=number],input[type=text],textarea{width:100%;margin-top:5px;background:#140f2c;color:var(--txt);border:1px solid var(--line);border-radius:11px;padding:11px;font:inherit;min-height:46px}
+textarea{min-height:110px;resize:vertical}
+.togs{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+.tog{display:flex;align-items:center;gap:9px;background:#140f2c;border:1px solid var(--line);border-radius:999px;padding:10px 15px;font-weight:700;cursor:pointer;min-height:46px}
+.tog input{width:20px;height:20px;accent-color:var(--lime)}
+.bar{height:14px;background:#140f2c;border:1px solid var(--line);border-radius:999px;overflow:hidden;margin:12px 0 6px}
+.bar>i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--vio),var(--lime));transition:width .3s}
+#status{font-weight:700;min-height:24px}
+#error{display:none;background:#3a1420;border:1px solid #7a2b3d;color:#ffd7d7;border-radius:14px;padding:14px;margin-top:14px;white-space:pre-wrap}
+#orig{width:100%;max-height:300px;border-radius:14px;background:#000;margin-top:14px;display:none}
+.layout{display:grid;grid-template-columns:340px 1fr;gap:20px;align-items:start}
+@media(max-width:820px){.layout{grid-template-columns:1fr}}
+.phone{width:min(340px,88vw);margin:0 auto;background:#000;border:3px solid #45367e;border-radius:34px;overflow:hidden;box-shadow:0 18px 50px rgba(0,0,0,.5)}
+canvas#prev{width:100%;aspect-ratio:9/16;display:block;background:#0a0718}
+.pbtns{display:flex;gap:10px;justify-content:center;margin-top:12px;flex-wrap:wrap}
+.clip{background:#181130;border:1px solid var(--line);border-radius:16px;padding:15px;margin:0 0 14px}
+.clip.sel{border-color:var(--lime)}
+.clip .top{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}
+.score{background:var(--lime);color:#1a2405;font-weight:900;border-radius:999px;padding:3px 12px;font-size:14px}
+.times{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.row{display:flex;gap:9px;flex-wrap:wrap;margin-top:11px}
+.row a.dl{background:var(--lime);color:#1a2405;font-weight:900;border-radius:11px;padding:10px 14px;text-decoration:none;display:inline-flex;align-items:center;min-height:42px}
+input[type=range]{width:100%;accent-color:var(--lime);min-height:36px}
+.styles{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+.styles button{padding:9px 13px;min-height:42px;font-size:14px}
+.styles button.on{outline:2px solid var(--lime)}
+details{margin-top:14px}summary{cursor:pointer;font-weight:800;padding:10px 0;min-height:40px}
+.hide{display:none!important}
+footer{color:var(--mut);font-size:13.5px;text-align:center;margin-top:26px}
+</style>
+</head>
+<body>
+<main>
+  <span class="badge">100% gratis · sin registro · sin marca de agua</span>
+  <h1>Tu vídeo entra.<br><span class="hl">Salen tus mejores clips.</span></h1>
+  <p class="mut" style="max-width:640px">La página analiza el vídeo completo, lo transcribe, elige los momentos con más gancho (sin repetir), sigue la cara de quien habla en vertical 9:16 y pone subtítulos karaoke con su frase gancho. <b style="color:var(--txt)">Todo pasa en tu dispositivo: el vídeo no se sube a ningún servidor.</b></p>
+
+  <section class="card">
+    <div class="step"><div class="num">1</div><div><h2>Sube tu vídeo</h2><p class="mut small">MP4, MOV o WebM. La primera vez se descarga el modelo de transcripción (40–80 MB): mejor con wifi. Después queda guardado en el navegador.</p></div></div>
+    <div id="drop" role="button" tabindex="0" aria-label="Elegir vídeo">
+      <b>📹 Toca aquí o arrastra tu vídeo</b>
+      <p class="mut small" id="dropHint">Funciona mejor con vídeos donde se habla claro</p>
+      <p id="fileName"></p>
+    </div>
+    <input type="file" id="file" accept="video/mp4,video/quicktime,video/webm,video/*" class="hide">
+    <video id="orig" controls playsinline preload="metadata"></video>
+
+    <div class="grid">
+      <label class="f">Idioma del vídeo
+        <select id="lang"><option value="spanish" selected>Español</option><option value="english">Inglés</option><option value="">Detectar solo</option></select></label>
+      <label class="f">Calidad de transcripción
+        <select id="quality"><option value="base" selected>Buena (recomendada)</option><option value="tiny">Rápida (móviles flojos)</option></select></label>
+      <label class="f">¿Cuántos clips?
+        <select id="nclips"><option>3</option><option selected>5</option><option>7</option><option>10</option></select></label>
+      <label class="f">Duración de cada clip
+        <select id="dur"><option value="18-35">Cortos · 18–35 s</option><option value="28-48" selected>Normales · 28–48 s</option><option value="40-65">Largos · 40–65 s</option></select></label>
+      <label class="f">Calidad al exportar
+        <select id="res"><option value="720" selected>720 × 1280 (ligero)</option><option value="1080">1080 × 1920 (máxima)</option></select></label>
+    </div>
+    <div class="togs">
+      <label class="tog"><input type="checkbox" id="tFace" checked> Seguir la cara</label>
+      <label class="tog"><input type="checkbox" id="tHook" checked> Frase gancho</label>
+      <label class="tog"><input type="checkbox" id="tSubs" checked> Subtítulos</label>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="step"><div class="num">2</div><div><h2>Analizar y sacar los clips</h2><p class="mut small">Transcribe palabra a palabra, puntúa cada momento por gancho, energía de voz y cierre, y descarta los repetidos.</p></div></div>
+    <p style="margin-top:14px"><button class="primary" id="go" disabled>✂️ Sacar mis clips</button></p>
+    <div class="bar"><i id="prog"></i></div>
+    <p id="status">Primero sube un vídeo 👆</p>
+    <div id="error" role="alert"></div>
+  </section>
+
+  <section class="card hide" id="results">
+    <div class="step"><div class="num">3</div><div><h2>Tus clips</h2><p class="mut small">Toca «Ver» para previsualizarlo tal cual saldrá. Puedes editar la frase y los tiempos antes de exportar.</p></div></div>
+    <div class="layout" style="margin-top:16px">
+      <div>
+        <div class="phone"><canvas id="prev" width="720" height="1280"></canvas></div>
+        <div class="pbtns">
+          <button class="ghost mini" id="playBtn">▶ Ver clip</button>
+          <button class="ghost mini" id="restartBtn">↺ Desde el principio</button>
+        </div>
+        <p class="small mut" id="faceNote" style="text-align:center"></p>
+        <div style="margin-top:14px">
+          <label class="f">Estilo de subtítulos</label>
+          <div class="styles" id="styles">
+            <button data-s="amarillo" class="on">Amarillo viral</button>
+            <button data-s="blanco">Blanco limpio</button>
+            <button data-s="rosa">Rosa</button>
+            <button data-s="verde">Verde neón</button>
+          </div>
+          <label class="f" style="margin-top:12px">Tamaño de letra <span id="vSize"></span><input type="range" id="rSize" min="30" max="66" value="46"></label>
+          <label class="f">Altura de los subtítulos <span id="vH"></span><input type="range" id="rH" min="8" max="38" value="16"></label>
+          <label class="f">Zoom de cámara <span id="vZoom"></span><input type="range" id="rZoom" min="100" max="180" value="112"></label>
+          <label class="f">Mover encuadre ↔ <span id="vX"></span><input type="range" id="rX" min="-30" max="30" value="0"></label>
+        </div>
+      </div>
+      <div id="clipList"></div>
+    </div>
+
+    <details>
+      <summary>📝 Transcripción completa</summary>
+      <textarea id="transcript" readonly></textarea>
+      <div class="row">
+        <button class="ghost mini" id="copyTr">Copiar transcripción</button>
+        <button class="ghost mini" id="dlSrt">Descargar subtítulos (.srt)</button>
+      </div>
+    </details>
+  </section>
+
+  <footer>Hecho para clipear sin pagar: transcripción Whisper y seguimiento de cara BlazeFace, ejecutándose gratis en tu navegador.</footer>
+</main>
+
+<script>
+"use strict";
+var $=function(id){return document.getElementById(id)};
+var video=$("orig"),canvas=$("prev"),ctx=canvas.getContext("2d");
+var state={file:null,url:null,duration:0,words:[],captions:[],energy:[],clips:[],sel:-1,style:"amarillo",
+  face:null,faces:[],split:0,detector:null,detectorTried:false,lastDetect:0,lastTs:0,prevFaces:[],
+  smooth:null,exporting:false,audioCtx:null,audioDest:null,srcNode:null,playingClip:false};
+var STYLES={amarillo:{word:"#ffffff",active:"#ffe600",stroke:"#000000"},
+  blanco:{word:"#ffffff",active:"#c6f542",stroke:"#000000"},
+  rosa:{word:"#ffffff",active:"#ff5fa2",stroke:"#2a0a1a"},
+  verde:{word:"#ffffff",active:"#39ff6a",stroke:"#02140a"}};
+
+function fmt(s){s=Math.max(0,s||0);var m=Math.floor(s/60),x=Math.floor(s%60);return m+":"+(x<10?"0":"")+x}
+function setStatus(t,p){$("status").textContent=t;if(p!=null)$("prog").style.width=Math.max(0,Math.min(100,p))+"%"}
+function showError(t){var e=$("error");e.textContent=t;e.style.display=t?"block":"none"}
+function clamp(v,a,b){return Math.max(a,Math.min(b,v))}
+
+/* ---------- subida ---------- */
+var drop=$("drop"),fileIn=$("file");
+drop.addEventListener("click",function(){fileIn.click()});
+drop.addEventListener("keydown",function(e){if(e.key==="Enter"||e.key===" "){e.preventDefault();fileIn.click()}});
+["dragover","dragenter"].forEach(function(ev){drop.addEventListener(ev,function(e){e.preventDefault();drop.classList.add("over")})});
+["dragleave","drop"].forEach(function(ev){drop.addEventListener(ev,function(e){e.preventDefault();drop.classList.remove("over")})});
+drop.addEventListener("drop",function(e){var f=e.dataTransfer.files&&e.dataTransfer.files[0];if(f)loadFile(f)});
+fileIn.addEventListener("change",function(){if(fileIn.files[0])loadFile(fileIn.files[0])});
+
+function loadFile(f){
+  showError("");
+  if(!/^video\//.test(f.type)&&!/\.(mp4|mov|webm|m4v)$/i.test(f.name)){
+    showError("Eso no parece un vídeo. Elige un archivo MP4, MOV o WebM.");return}
+  state.file=f;state.clips=[];state.sel=-1;state.smooth=null;state.face=null;state.faces=[];
+  if(state.url)URL.revokeObjectURL(state.url);
+  state.url=URL.createObjectURL(f);video.src=state.url;video.style.display="block";
+  $("fileName").textContent="✅ "+f.name+" ("+(f.size/1048576).toFixed(1)+" MB)";
+  $("dropHint").textContent="Toca para cambiar de vídeo";
+  $("results").classList.add("hide");
+  setStatus("Cargando el vídeo…",4);
+  video.onloadedmetadata=function(){
+    state.duration=video.duration||0;
+    $("go").disabled=false;
+    setStatus("Vídeo listo ("+fmt(state.duration)+"). Pulsa «Sacar mis clips».",8);
+    drawLoop();
+  };
+  video.onerror=function(){showError("Tu navegador no puede reproducir este vídeo. Prueba a convertirlo a MP4 o ábrelo en Chrome.")};
+}
+
+/* ---------- audio ---------- */
+function extractAudio(file){
+  return file.arrayBuffer().then(function(buf){
+    var AC=window.AudioContext||window.webkitAudioContext;
+    if(!AC)throw new Error("Este navegador no soporta Web Audio. Usa Chrome actualizado.");
+    var ac=new AC();
+    return ac.decodeAudioData(buf).then(function(decoded){
+      var dur=decoded.duration,len=Math.ceil(dur*16000);
+      var off=new OfflineAudioContext(1,len,16000);
+      var src=off.createBufferSource();src.buffer=decoded;src.connect(off.destination);src.start();
+      return off.startRendering().then(function(rendered){
+        ac.close&&ac.close();
+        var data=rendered.getChannelData(0).slice();
+        state.energy=[];
+        for(var i=0;i<data.length;i+=8000){
+          var sum=0,n=Math.min(8000,data.length-i);
+          for(var j=0;j<n;j++)sum+=data[i+j]*data[i+j];
+          state.energy.push(Math.sqrt(sum/Math.max(1,n)));
+        }
+        return data;
+      });
+    }).catch(function(e){
+      ac.close&&ac.close();
+      throw new Error("No pude leer el audio de este vídeo ("+(e&&e.message||e)+"). Prueba con un MP4 normal, o en Chrome de ordenador/Android.");
+    });
+  });
+}
+function energyAt(a,b){
+  if(!state.energy.length)return{mean:0,varr:0};
+  var i0=clamp(Math.floor(a/0.5),0,state.energy.length-1),i1=clamp(Math.ceil(b/0.5),i0+1,state.energy.length);
+  var max=0.0001;state.energy.forEach(function(v){if(v>max)max=v});
+  var s=0,n=i1-i0;for(var i=i0;i<i1;i++)s+=state.energy[i];
+  var mean=s/n,v=0;for(var k=i0;k<i1;k++)v+=Math.pow(state.energy[k]-mean,2);
+  return{mean:mean/max,varr:Math.sqrt(v/n)/max};
+}
+
+/* ---------- transcripción Whisper ---------- */
+var WORKER_CODE=[
+"import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1';",
+"env.allowLocalModels=false;",
+"self.postMessage({type:'ready'});",
+"self.onmessage=async function(e){",
+" var d=e.data; if(d.type!=='run')return;",
+" try{",
+"  var asr=await pipeline('automatic-speech-recognition',d.model,{dtype:'q8',device:'wasm',",
+"   progress_callback:function(p){self.postMessage({type:'progress',p:p})}});",
+"  self.postMessage({type:'phase',phase:'transcribing'});",
+"  var opts={return_timestamps:'word',chunk_length_s:30,stride_length_s:5,task:'transcribe',no_repeat_ngram_size:8};",
+"  if(d.language)opts.language=d.language;",
+"  var out;",
+"  try{ out=await asr(d.audio,opts); }",
+"  catch(err1){ opts.return_timestamps=true; out=await asr(d.audio,opts); }",
+"  self.postMessage({type:'done',text:out.text||'',chunks:out.chunks||[]});",
+" }catch(err){ self.postMessage({type:'error',message:String(err&&err.message||err)}); }",
+"};"
+].join("\n");
+
+function onModelProgress(p){
+  if(!p)return;
+  if(p.status==="progress"&&p.total){
+    var pct=Math.round(100*(p.loaded||0)/p.total);
+    setStatus("Descargando el modelo de transcripción… "+pct+"% ("+(p.file||"")+")",15+pct*0.35);
+  }else if(p.status==="ready"||p.status==="done"){
+    setStatus("Modelo listo. Transcribiendo tu vídeo… puede tardar unos minutos según su duración.",52);
+  }else if(p.status==="initiate"||p.status==="download"){
+    setStatus("Descargando el modelo de transcripción (solo la primera vez, mejor con wifi)…",16);
+  }
+}
+function transcribeWorker(audio,model,language){
+  return new Promise(function(resolve,reject){
+    var url=URL.createObjectURL(new Blob([WORKER_CODE],{type:"text/javascript"}));
+    var w;
+    try{w=new Worker(url,{type:"module"})}catch(e){reject(e);return}
+    var settled=false,readyTimer=setTimeout(function(){
+      if(!settled){settled=true;w.terminate();reject(new Error("worker-timeout"))}
+    },90000);
+    w.onmessage=function(e){
+      var d=e.data||{};
+      if(d.type==="ready"){
+        clearTimeout(readyTimer);
+        var copy=audio.slice();
+        w.postMessage({type:"run",model:model,language:language,audio:copy},[copy.buffer]);
+      }else if(d.type==="progress"){onModelProgress(d.p)}
+      else if(d.type==="phase"){setStatus("Transcribiendo tu vídeo palabra a palabra… no cierres la pestaña.",55)}
+      else if(d.type==="done"){if(!settled){settled=true;w.terminate();resolve(d)}}
+      else if(d.type==="error"){if(!settled){settled=true;w.terminate();reject(new Error(d.message))}}
+    };
+    w.onerror=function(e){if(!settled){settled=true;clearTimeout(readyTimer);w.terminate();reject(new Error(e.message||"worker-error"))}};
+  });
+}
+function transcribeMain(audio,model,language){
+  setStatus("El modo rápido falló; transcribo en la propia página…",20);
+  return import("https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1").then(function(mod){
+    mod.env.allowLocalModels=false;
+    return mod.pipeline("automatic-speech-recognition",model,{dtype:"q8",device:"wasm",progress_callback:onModelProgress});
+  }).then(function(asr){
+    setStatus("Transcribiendo tu vídeo palabra a palabra… no cierres la pestaña.",55);
+    var opts={return_timestamps:"word",chunk_length_s:30,stride_length_s:5,task:"transcribe",no_repeat_ngram_size:8};
+    if(language)opts.language=language;
+    return asr(audio,opts).catch(function(){opts.return_timestamps=true;return asr(audio,opts)});
+  }).then(function(out){return{text:out.text||"",chunks:out.chunks||[]}});
+}
+function normalizeWords(chunks){
+  var words=[];
+  (chunks||[]).forEach(function(c){
+    var t=(c.text||"").trim();if(!t)return;
+    var ts=c.timestamp||[0,0],a=ts[0]==null?0:ts[0],b=ts[1]==null?a+0.3:ts[1];
+    if(b<=a)b=a+0.25;
+    var parts=t.split(/\s+/);
+    if(parts.length===1){words.push({w:parts[0],start:a,end:b});return}
+    var total=parts.reduce(function(s,p){return s+p.length+1},0),cur=a;
+    parts.forEach(function(p){
+      var d=(b-a)*(p.length+1)/total;
+      words.push({w:p,start:cur,end:cur+d});cur+=d;
+    });
+  });
+  words.sort(function(x,y){return x.start-y.start});
+  return words.filter(function(w){return w.w});
+}
+function groupCaptions(words){
+  var caps=[],cur=[];
+  function flush(){if(cur.length){caps.push({start:cur[0].start,end:cur[cur.length-1].end,words:cur});cur=[]}}
+  words.forEach(function(w,i){
+    if(cur.length){
+      var gap=w.start-cur[cur.length-1].end;
+      var span=w.end-cur[0].start;
+      if(cur.length>=4||span>1.6||gap>0.45)flush();
+    }
+    cur.push(w);
+    if(/[.!?…:,]$/.test(w.w)&&cur.length>=2)flush();
+    if(i===words.length-1)flush();
+  });
+  flush();return caps;
+}
+
+/* ---------- elección de clips ---------- */
+var HOOK=["secreto","error","nunca","siempre","cómo","como","por qué","porque","nadie","todos","verdad","mentira","gratis","dinero","viral","increíble","increible","cuidado","ojo","espera","mira","escucha","problema","solución","solucion","truco","clave","importante","peor","mejor","primero","último","ultimo","jamás","jamas","prohibido","gratis","millones","fracaso","éxito","exito","miedo","vergüenza","locura","brutal","historia","recuerda","imagina","resulta","descubrí","descubri","aprendí","aprendi"];
+var CLOSE=["así que","asi que","por eso","en resumen","al final","recuerda","nunca","siempre","eso es","y ya","punto","fin","gracias","sígueme","sigueme","comenta","comparte"];
+var STOP={de:1,la:1,el:1,en:1,y:1,a:1,los:1,del:1,se:1,las:1,por:1,un:1,para:1,con:1,no:1,una:1,su:1,al:1,lo:1,como:1,más:1,pero:1,sus:1,le:1,ya:1,o:1,este:1,sí:1,porque:1,esta:1,entre:1,cuando:1,muy:1,sin:1,sobre:1,también:1,me:1,hasta:1,hay:1,donde:1,quien:1,desde:1,todo:1,nos:1,durante:1,uno:1,ni:1,contra:1,ese:1,eso:1,mi:1,qué:1,que:1,es:1,son:1,fue:1,era:1,está:1,están:1,han:1,he:1,te:1,tu:1,si:1,bien:1,mal:1,cosa:1,cosas:1,vez:1,veces:1,gente:1,día:1,años:1};
+function cleanWord(w){return w.toLowerCase().replace(/[^\p{L}\p{N}áéíóúñü]/gu,"")}
+function sentencesOf(words){
+  var out=[],cur=[];
+  words.forEach(function(w,i){
+    cur.push(w);
+    var next=words[i+1];
+    var endP=/[.!?…]$/.test(w.w);
+    var pause=next&&(next.start-w.end>0.9);
+    if(endP||pause||i===words.length-1){
+      if(cur.length)out.push({start:cur[0].start,end:cur[cur.length-1].end,
+        text:cur.map(function(x){return x.w}).join(" "),words:cur});
+      cur=[];
+    }
+  });
+  return out;
+}
+function hookScore(text){
+  var t=" "+text.toLowerCase()+" ",s=0;
+  HOOK.forEach(function(h){if(t.indexOf(h)>-1)s+=2});
+  if(text.indexOf("?")>-1)s+=5;
+  if(text.indexOf("!")>-1)s+=3;
+  if(/\d/.test(text))s+=4;
+  if(/^(cómo|como|por qué|qué|que|cuándo|cuando|dónde|donde|quién|quien)\b/i.test(text.trim()))s+=4;
+  return s;
+}
+function pickClips(words){
+  var range=$("dur").value.split("-"),minD=+range[0],maxD=+range[1];
+  var want=+$("nclips").value;
+  var sents=sentencesOf(words);
+  var cands=[];
+  if(state.duration<=maxD+4||sents.length<2){
+    cands.push({start:Math.max(0,(sents[0]?sents[0].start:0)-0.15),
+      end:Math.min(state.duration,(sents.length?sents[sents.length-1].end:state.duration)+0.25),
+      sents:sents});
+  }else{
+    for(var i=0;i<sents.length;i++){
+      for(var j=i;j<sents.length;j++){
+        var d=sents[j].end-sents[i].start;
+        if(d>maxD)break;
+        if(d>=minD)cands.push({start:Math.max(0,sents[i].start-0.15),
+          end:Math.min(state.duration,sents[j].end+0.3),sents:sents.slice(i,j+1)});
+      }
+    }
+    if(!cands.length){ /* frases muy largas: ventanas por palabras */
+      for(var a=0;a<words.length;a+=8){
+        var st=words[a].start,en=Math.min(state.duration,st+(minD+maxD)/2);
+        var inside=sents.filter(function(s){return s.end>st&&s.start<en});
+        cands.push({start:st,end:en,sents:inside.length?inside:sents.slice(0,1)});
+        if(en>=state.duration)break;
+      }
+    }
+  }
+  cands.forEach(function(c){
+    var text=c.sents.map(function(s){return s.text}).join(" ");
+    c.text=text;
+    var dur=c.end-c.start;
+    var first=c.sents[0]?c.sents[0].text:"",last=c.sents[c.sents.length-1]?c.sents[c.sents.length-1].text:"";
+    var hook=hookScore(first),interest=hookScore(text);
+    var close=0,lt=last.toLowerCase();
+    CLOSE.forEach(function(h){if(lt.indexOf(h)>-1)close+=2});
+    if(/[.!?…]$/.test(last.trim()))close+=3;
+    var en=energyAt(c.start,c.end);
+    var wc=text.split(/\s+/).length,density=wc/Math.max(1,dur);
+    var densScore=clamp(1-Math.abs(density-2.3)/2.3,0,1);
+    var mid=(minD+maxD)/2,durScore=clamp(1-Math.abs(dur-mid)/Math.max(10,mid),0,1);
+    c.score=Math.round(clamp(
+      clamp(hook/14,0,1)*30 + clamp(interest/40,0,1)*18 + clamp(close/8,0,1)*14 +
+      clamp(en.mean*1.6,0,1)*14 + clamp(en.varr*4,0,1)*8 + densScore*10 + durScore*6,5,99));
+    c.set={};text.split(/\s+/).forEach(function(w){var k=cleanWord(w);if(k.length>2&&!STOP[k])c.set[k]=1});
+  });
+  cands.sort(function(a,b){return b.score-a.score});
+  var chosen=[];
+  for(var k=0;k<cands.length&&chosen.length<want;k++){
+    var c=cands[k],ok=true;
+    for(var m=0;m<chosen.length;m++){
+      var o=chosen[m];
+      var ov=Math.max(0,Math.min(c.end,o.end)-Math.max(c.start,o.start));
+      if(ov>0.2*Math.min(c.end-c.start,o.end-o.start)){ok=false;break}
+      var inter=0,union={};
+      Object.keys(c.set).forEach(function(x){union[x]=1;if(o.set[x])inter++});
+      Object.keys(o.set).forEach(function(x){union[x]=1});
+      var jac=inter/Math.max(1,Object.keys(union).length);
+      if(jac>=0.45){ok=false;break}
+    }
+    if(ok)chosen.push(c);
+  }
+  chosen.forEach(function(c){
+    var best=c.sents[0],bs=-1;
+    c.sents.forEach(function(s){var h=hookScore(s.text);if(h>bs){bs=h;best=s}});
+    var phrase=(best?best.text:c.text).replace(/\s+/g," ").trim();
+    var pw=phrase.split(" ");
+    if(pw.length>9)phrase=pw.slice(0,9).join(" ")+"…";
+    phrase=phrase.charAt(0).toUpperCase()+phrase.slice(1);
+    c.hook=phrase;
+    var freq={};
+    c.text.split(/\s+/).forEach(function(w){var key=cleanWord(w);
+      if(key.length>3&&!STOP[key])freq[key]=(freq[key]||0)+1});
+    var tags=Object.keys(freq).sort(function(a,b){return freq[b]-freq[a]}).slice(0,4)
+      .map(function(t){return"#"+t});
+    ["#clips","#viral","#parati"].forEach(function(t){if(tags.length<6)tags.push(t)});
+    c.desc=c.hook+"\n\n"+tags.join(" ");
+  });
+  return chosen;
+}
+
+/* ---------- cara (MediaPipe) ---------- */
+function initFace(){
+  if(state.detector||state.detectorTried)return Promise.resolve();
+  state.detectorTried=true;
+  if(!$("tFace").checked)return Promise.resolve();
+  setStatus("Preparando el seguimiento de cara…",86);
+  return import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs")
+  .then(function(vision){
+    return vision.FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm")
+    .then(function(fileset){
+      function make(delegate){
+        return vision.FaceDetector.createFromOptions(fileset,{
+          baseOptions:{modelAssetPath:"https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite",delegate:delegate},
+          runningMode:"VIDEO",minDetectionConfidence:0.5});
+      }
+      return make("GPU").catch(function(){return make("CPU")});
+    });
+  }).then(function(det){
+    state.detector=det;
+    $("faceNote").textContent="🎯 Siguiendo la cara de quien habla";
+  }).catch(function(){
+    state.detector=null;
+    $("faceNote").textContent="Sin seguimiento de cara en este navegador: encuadre centrado (puedes moverlo con los controles).";
+  });
+}
+function detectFaces(now){
+  if(!state.detector||!$("tFace").checked||video.readyState<2||video.paused&&state.faces.length)return;
+  if(now-state.lastDetect<180)return;
+  state.lastDetect=now;
+  var ts=Math.max(state.lastTs+1,Math.round(now));state.lastTs=ts;
+  var res;
+  try{res=state.detector.detectForVideo(video,ts)}catch(e){return}
+  var vw=video.videoWidth,vh=video.videoHeight;if(!vw)return;
+  var faces=(res.detections||[]).map(function(d){
+    var b=d.boundingBox;
+    var cx=(b.originX+b.width/2)/vw,cy=(b.originY+b.height/2)/vh;
+    var mouth=d.keypoints&&d.keypoints[3]?d.keypoints[3].y:cy;
+    var move=0,bestD=1e9;
+    state.prevFaces.forEach(function(p){
+      var dd=Math.abs(p.cx-cx)+Math.abs(p.cy-cy);
+      if(dd<bestD){bestD=dd;move=Math.abs(mouth-p.mouth)/Math.max(0.05,b.height/vh)}
+    });
+    if(bestD>0.25)move=0;
+    return{cx:cx,cy:cy,w:b.width/vw,h:b.height/vh,mouth:mouth,move:move,
+      area:(b.width/vw)*(b.height/vh)};
+  }).filter(function(f){return f.w>0.04});
+  state.prevFaces=faces;
+  state.faces=faces;
+  if(!faces.length){state.split=Math.max(0,state.split-1);return}
+  var prev=state.face;
+  faces.forEach(function(f){
+    f.rank=f.area*3+f.move*0.06+(prev&&Math.abs(f.cx-prev.cx)<0.12?0.02:0);
+  });
+  faces.sort(function(a,b){return b.rank-a.rank});
+  state.face=faces[0];
+  var big=faces.filter(function(f){return f.w>0.11});
+  if(big.length>=2&&Math.abs(big[0].cx-big[1].cx)>0.25)state.split=Math.min(14,state.split+1);
+  else state.split=Math.max(0,state.split-2);
+}
+
+/* ---------- dibujo 9:16 ---------- */
+function cropRect(faceCx,faceCy,zoom,offX){
+  var vw=video.videoWidth,vh=video.videoHeight,target=9/16;
+  var cw,ch;
+  if(vw/vh>target){ch=vh;cw=vh*target}else{cw=vw;ch=vw/target}
+  cw/=zoom;ch/=zoom;
+  var cx=faceCx*vw+offX*cw;
+  var cy=faceCy*vh+ch*0.12; /* cara a ~38% de altura */
+  var x=clamp(cx-cw/2,0,Math.max(0,vw-cw));
+  var y=clamp(cy-ch/2,0,Math.max(0,vh-ch));
+  return{x:x,y:y,w:cw,h:ch};
+}
+function wrapText(text,maxW,font){
+  ctx.font=font;
+  var words=text.split(/\s+/),lines=[],line="";
+  words.forEach(function(w){
+    var test=line?line+" "+w:w;
+    if(ctx.measureText(test).width>maxW&&line){lines.push(line);line=w}else line=test;
+  });
+  if(line)lines.push(line);
+  return lines;
+}
+function roundRect(x,y,w,h,r){
+  ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);
+  ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();
+}
+function draw(){
+  var W=canvas.width,H=canvas.height,scale=W/720;
+  ctx.fillStyle="#0a0718";ctx.fillRect(0,0,W,H);
+  if(!video.videoWidth){
+    ctx.fillStyle="#b9b0dd";ctx.font="700 "+(30*scale)+"px system-ui";ctx.textAlign="center";
+    ctx.fillText("Tu clip vertical",W/2,H/2-16*scale);
+    ctx.fillText("aparecerá aquí 📱",W/2,H/2+28*scale);
+    return;
+  }
+  var zoom=+$("rZoom").value/100,offX=+$("rX").value/100;
+  var follow=$("tFace").checked&&state.face;
+  var tx=follow?state.face.cx:0.5,ty=follow?state.face.cy:0.42;
+  if(!state.smooth||Math.abs(tx-state.smooth.x)>0.35||Math.abs(ty-state.smooth.y)>0.35)
+    state.smooth={x:tx,y:ty};
+  else{state.smooth.x+=(tx-state.smooth.x)*0.09;state.smooth.y+=(ty-state.smooth.y)*0.09}
+  var split=follow&&state.split>8&&state.faces.length>=2;
+  if(split){
+    var two=state.faces.slice(0,2).sort(function(a,b){return a.cx-b.cx});
+    [0,1].forEach(function(i){
+      var r=cropRect(two[i].cx,two[i].cy,zoom*1.15,0);
+      ctx.save();ctx.beginPath();ctx.rect(0,i*H/2,W,H/2);ctx.clip();
+      ctx.drawImage(video,r.x,r.y,r.w,r.h,0,i*H/2,W,H/2);ctx.restore();
+    });
+    ctx.fillStyle="#c6f542";ctx.fillRect(0,H/2-3*scale,W,6*scale);
+  }else{
+    var r2=cropRect(state.smooth.x,state.smooth.y,zoom,offX);
+    ctx.drawImage(video,r2.x,r2.y,r2.w,r2.h,0,0,W,H);
+  }
+  var clip=state.clips[state.sel],t=video.currentTime;
+  /* frase gancho */
+  if(clip&&$("tHook").checked&&clip.hook){
+    var fs=40*scale,font="900 "+fs+"px system-ui";
+    var lines=wrapText(clip.hook.toUpperCase(),W-110*scale,font).slice(0,3);
+    var lh=fs*1.18,boxH=lines.length*lh+30*scale;
+    var maxW=0;ctx.font=font;
+    lines.forEach(function(l){maxW=Math.max(maxW,ctx.measureText(l).width)});
+    var boxW=Math.min(W-36*scale,maxW+44*scale);
+    ctx.fillStyle="rgba(10,6,28,0.78)";
+    roundRect((W-boxW)/2,44*scale,boxW,boxH,24*scale);ctx.fill();
+    ctx.strokeStyle="#c6f542";ctx.lineWidth=3*scale;ctx.stroke();
+    ctx.fillStyle="#ffffff";ctx.textAlign="center";ctx.textBaseline="middle";
+    lines.forEach(function(l,i){ctx.fillText(l,W/2,44*scale+15*scale+lh*(i+0.5))});
+  }
+  /* subtítulos karaoke */
+  if($("tSubs").checked&&state.captions.length){
+    var cap=null;
+    for(var i=0;i<state.captions.length;i++){
+      var c=state.captions[i];
+      if(t>=c.start-0.05&&t<=c.end+0.12){cap=c;break}
+      if(c.start>t)break;
+    }
+    if(cap){
+      var st=STYLES[state.style];
+      var base=+$("rSize").value*scale;
+      var words=cap.words.map(function(w){return w.w.toUpperCase()});
+      /* partir en líneas por ancho */
+      ctx.font="900 "+base+"px system-ui";
+      var lines2=[[]],lw=0;
+      words.forEach(function(w,idx){
+        var ww=ctx.measureText(w+" ").width;
+        if(lw+ww>W-70*scale&&lines2[lines2.length-1].length){lines2.push([]);lw=0}
+        lines2[lines2.length-1].push(idx);lw+=ww;
+      });
+      var lineH=base*1.22;
+      var bottomY=H-(+$("rH").value/100)*H;
+      var startY=bottomY-lines2.length*lineH;
+      ctx.textBaseline="middle";
+      lines2.forEach(function(lineIdx,li){
+        var widths=lineIdx.map(function(idx){
+          var active=t>=cap.words[idx].start&&t<=cap.words[idx].end+0.05;
+          ctx.font="900 "+(base*(active?1.14:1))+"px system-ui";
+          return ctx.measureText(words[idx]).width;
+        });
+        var gap=base*0.32,total=widths.reduce(function(a,b){return a+b},0)+gap*(lineIdx.length-1);
+        var x=(W-total)/2,y=startY+lineH*(li+0.5);
+        lineIdx.forEach(function(idx,wi){
+          var active=t>=cap.words[idx].start&&t<=cap.words[idx].end+0.05;
+          var fsize=base*(active?1.14:1);
+          ctx.font="900 "+fsize+"px system-ui";
+          ctx.textAlign="left";
+          ctx.lineJoin="round";ctx.strokeStyle=st.stroke;ctx.lineWidth=fsize*0.22;
+          ctx.strokeText(words[idx],x,y);
+          ctx.fillStyle=active?st.active:st.word;
+          ctx.fillText(words[idx],x,y);
+          x+=widths[wi]+gap;
+        });
+      });
+    }
+  }
+  /* barra de progreso del clip */
+  if(clip&&clip.end>clip.start){
+    var p=clamp((t-clip.start)/(clip.end-clip.start),0,1);
+    ctx.fillStyle="rgba(255,255,255,0.25)";ctx.fillRect(0,H-10*scale,W,10*scale);
+    ctx.fillStyle="#c6f542";ctx.fillRect(0,H-10*scale,W*p,10*scale);
+  }
+}
+var loopOn=false;
+function drawLoop(){
+  if(loopOn)return;loopOn=true;
+  function frame(now){
+    detectFaces(now||performance.now());
+    draw();
+    var clip=state.clips[state.sel];
+    if(clip&&state.playingClip&&!video.paused&&video.currentTime>=clip.end){
+      video.pause();state.playingClip=false;$("playBtn").textContent="▶ Ver clip";
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
+
+/* ---------- resultados ---------- */
+function copyText(t,btn){
+  function done(){if(btn){var o=btn.textContent;btn.textContent="✅ Copiado";setTimeout(function(){btn.textContent=o},1600)}}
+  if(navigator.clipboard&&navigator.clipboard.writeText)
+    navigator.clipboard.writeText(t).then(done).catch(function(){fallback()});
+  else fallback();
+  function fallback(){
+    var ta=document.createElement("textarea");ta.value=t;document.body.appendChild(ta);
+    ta.select();try{document.execCommand("copy")}catch(e){}ta.remove();done();
+  }
+}
+function renderClips(){
+  var list=$("clipList");list.innerHTML="";
+  state.clips.forEach(function(c,i){
+    var d=document.createElement("div");d.className="clip"+(i===state.sel?" sel":"");
+    d.innerHTML=
+      '<div class="top"><h3>Clip '+(i+1)+' · '+fmt(c.start)+' – '+fmt(c.end)+'</h3><span class="score">Gancho '+c.score+'/100</span></div>'+
+      '<label class="f">Frase gancho (editable)<input type="text" class="hook"></label>'+
+      '<p class="small mut frag" style="margin-top:8px"></p>'+
+      '<div class="times"><label class="f">Inicio (seg)<input type="number" class="ini" step="0.5" min="0"></label>'+
+      '<label class="f">Fin (seg)<input type="number" class="fin" step="0.5" min="0"></label></div>'+
+      '<div class="row"><button class="ghost mini view">▶ Ver</button>'+
+      '<button class="mini exp" style="background:var(--lime);color:#1a2405">⬇ Exportar clip</button>'+
+      '<button class="ghost mini copyd">Copiar descripción + hashtags</button></div>'+
+      '<div class="row out"></div>';
+    d.querySelector(".hook").value=c.hook;
+    d.querySelector(".frag").textContent="“"+(c.text.length>220?c.text.slice(0,220)+"…":c.text)+"”";
+    d.querySelector(".ini").value=c.start.toFixed(1);
+    d.querySelector(".fin").value=c.end.toFixed(1);
+    d.querySelector(".hook").addEventListener("input",function(e){c.hook=e.target.value});
+    d.querySelector(".ini").addEventListener("change",function(e){
+      c.start=clamp(parseFloat(e.target.value)||0,0,Math.max(0,c.end-2));e.target.value=c.start.toFixed(1)});
+    d.querySelector(".fin").addEventListener("change",function(e){
+      c.end=clamp(parseFloat(e.target.value)||c.end,c.start+2,state.duration||c.end);e.target.value=c.end.toFixed(1)});
+    d.querySelector(".view").addEventListener("click",function(){selectClip(i,true)});
+    d.querySelector(".copyd").addEventListener("click",function(e){
+      c.desc=c.hook+"\n\n"+(c.desc.split("\n\n")[1]||"#clips #viral #parati");
+      copyText(c.desc,e.target)});
+    d.querySelector(".exp").addEventListener("click",function(e){
+      selectClip(i,false);exportClip(c,d.querySelector(".out"),e.target)});
+    list.appendChild(d);
+  });
+}
+function selectClip(i,play){
+  state.sel=i;state.smooth=null;state.split=0;
+  document.querySelectorAll(".clip").forEach(function(el,j){el.classList.toggle("sel",j===i)});
+  var c=state.clips[i];if(!c)return;
+  video.currentTime=c.start;
+  if(play)playSelected();
+}
+function playSelected(){
+  var c=state.clips[state.sel];if(!c)return;
+  if(video.currentTime<c.start||video.currentTime>=c.end-0.1)video.currentTime=c.start;
+  state.playingClip=true;
+  if(state.audioCtx&&state.audioCtx.state==="suspended")state.audioCtx.resume();
+  video.play().then(function(){$("playBtn").textContent="⏸ Pausar"}).catch(function(){});
+}
+$("playBtn").addEventListener("click",function(){
+  if(!video.paused){video.pause();state.playingClip=false;$("playBtn").textContent="▶ Ver clip"}
+  else playSelected();
+});
+$("restartBtn").addEventListener("click",function(){
+  var c=state.clips[state.sel];if(!c)return;
+  video.currentTime=c.start;playSelected();
+});
+video.addEventListener("pause",function(){if(!state.exporting)$("playBtn").textContent="▶ Ver clip"});
+
+/* ---------- exportar ---------- */
+function ensureAudioGraph(){
+  var AC=window.AudioContext||window.webkitAudioContext;
+  if(!state.audioCtx){
+    state.audioCtx=new AC();
+    state.srcNode=state.audioCtx.createMediaElementSource(video);
+    state.audioDest=state.audioCtx.createMediaStreamDestination();
+    state.srcNode.connect(state.audioCtx.destination);
+    state.srcNode.connect(state.audioDest);
+  }
+  return state.audioCtx.resume();
+}
+function seekTo(t){
+  return new Promise(function(res){
+    if(Math.abs(video.currentTime-t)<0.05){res();return}
+    var to=setTimeout(res,2500);
+    video.addEventListener("seeked",function h(){clearTimeout(to);video.removeEventListener("seeked",h);res()});
+    video.currentTime=t;
+  });
+}
+function exportClip(c,outEl,btn){
+  if(state.exporting)return;
+  if(!canvas.captureStream||!window.MediaRecorder){
+    showError("Este navegador no permite exportar el clip grabando la pantalla vertical. Abre esta página en Chrome (Android u ordenador) y vuelve a intentarlo.");return}
+  showError("");state.exporting=true;btn.disabled=true;
+  var res=+$("res").value;
+  canvas.width=res;canvas.height=res*16/9;
+  ensureAudioGraph().then(function(){
+    return seekTo(c.start);
+  }).then(function(){
+    var stream=canvas.captureStream(30);
+    if(state.audioDest)state.audioDest.stream.getAudioTracks().forEach(function(tr){stream.addTrack(tr)});
+    var mimes=["video/mp4;codecs=avc1.640028,mp4a.40.2","video/mp4",
+      "video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm"];
+    var mime="";
+    for(var i=0;i<mimes.length;i++)if(MediaRecorder.isTypeSupported(mimes[i])){mime=mimes[i];break}
+    var rec=new MediaRecorder(stream,{mimeType:mime||undefined,
+      videoBitsPerSecond:res>=1080?14000000:8000000,audioBitsPerSecond:160000});
+    var chunks=[];
+    rec.ondataavailable=function(e){if(e.data.size)chunks.push(e.data)};
+    var dur=c.end-c.start;
+    setStatus("Exportando tu clip en tiempo real ("+Math.round(dur)+" s). Mantén esta pestaña abierta y visible…",null);
+    outEl.innerHTML='<span class="small mut">Grabando… 0%</span>';
+    return new Promise(function(resolve){
+      rec.onstop=function(){resolve(new Blob(chunks,{type:mime||"video/webm"}))};
+      video.play().then(function(){
+        rec.start(250);
+        var iv=setInterval(function(){
+          var p=clamp((video.currentTime-c.start)/dur,0,1);
+          outEl.innerHTML='<span class="small mut">Grabando… '+Math.round(p*100)+'%</span>';
+          if(video.currentTime>=c.end-0.05||video.ended){
+            clearInterval(iv);video.pause();
+            setTimeout(function(){if(rec.state!=="inactive")rec.stop()},120);
+          }
+        },150);
+      }).catch(function(e){clearInterval();resolve(Promise.reject(e))});
+    });
+  }).then(function(blob){
+    var ext=blob.type.indexOf("mp4")>-1?"mp4":"webm";
+    var name="clip-"+fmt(c.start).replace(":","m")+"s."+ext;
+    var url=URL.createObjectURL(blob);
+    outEl.innerHTML="";
+    var a=document.createElement("a");a.className="dl";a.href=url;a.download=name;
+    a.textContent="⬇ Descargar "+name+" ("+(blob.size/1048576).toFixed(1)+" MB)";
+    outEl.appendChild(a);
+    if(navigator.canShare){
+      var file=new File([blob],name,{type:blob.type});
+      if(navigator.canShare({files:[file]})){
+        var sb=document.createElement("button");sb.className="ghost mini";sb.textContent="Compartir";
+        sb.addEventListener("click",function(){navigator.share({files:[file],title:c.hook}).catch(function(){})});
+        outEl.appendChild(sb);
+      }
+    }
+    a.click();
+    setStatus("✅ Clip exportado. Ya puedes subirlo a TikTok, Reels o Shorts.",100);
+  }).catch(function(e){
+    showError("No pude exportar el clip: "+(e&&e.message||e)+"\nPrueba en Chrome, con la pestaña visible, y vuelve a pulsar Exportar.");
+  }).then(function(){state.exporting=false;btn.disabled=false});
+}
+
+/* ---------- análisis principal ---------- */
+$("go").addEventListener("click",function(){
+  if(!state.file||state.exporting)return;
+  showError("");$("go").disabled=true;
+  var model=$("quality").value==="tiny"
+    ?"onnx-community/whisper-tiny_timestamped"
+    :"onnx-community/whisper-base_timestamped";
+  var language=$("lang").value||null;
+  setStatus("Leyendo el audio de tu vídeo…",10);
+  extractAudio(state.file).then(function(audio){
+    setStatus("Preparando la transcripción…",14);
+    return transcribeWorker(audio,model,language).catch(function(e){
+      return transcribeMain(audio,model,language);
+    });
+  }).then(function(out){
+    state.words=normalizeWords(out.chunks);
+    if(state.words.length<5)
+      throw new Error("No se entiende habla en este vídeo. Revisa que tenga voz clara y que elegiste bien el idioma, y vuelve a intentarlo.");
+    state.captions=groupCaptions(state.words);
+    setStatus("Transcripción lista ("+state.words.length+" palabras). Buscando los momentos con más gancho…",78);
+    state.clips=pickClips(state.words);
+    if(!state.clips.length)throw new Error("No encontré clips con esa duración. Prueba con clips más cortos.");
+    return initFace();
+  }).then(function(){
+    $("transcript").value=state.words.map(function(w){return w.w}).join(" ");
+    $("results").classList.remove("hide");
+    renderClips();
+    selectClip(0,false);
+    setStatus("✅ ¡Listo! "+state.clips.length+" clips sin repetir. Elige uno, míralo y expórtalo.",100);
+    $("results").scrollIntoView({behavior:"smooth"});
+  }).catch(function(e){
+    showError("Algo falló: "+(e&&e.message||e)+"\n\nQué puedes hacer: revisa tu conexión (la primera vez se descarga el modelo), prueba la calidad «Rápida», un vídeo más corto, o Chrome actualizado.");
+    setStatus("No se pudo completar. Mira el aviso de arriba 👆",0);
+  }).then(function(){$("go").disabled=false});
+});
+
+/* ---------- controles de estilo ---------- */
+$("styles").addEventListener("click",function(e){
+  var b=e.target.closest("button");if(!b)return;
+  state.style=b.dataset.s;
+  document.querySelectorAll("#styles button").forEach(function(x){x.classList.toggle("on",x===b)});
+});
+function syncLabels(){
+  $("vSize").textContent="· "+$("rSize").value;
+  $("vH").textContent="· "+$("rH").value+"%";
+  $("vZoom").textContent="· "+(+$("rZoom").value/100).toFixed(2)+"×";
+  $("vX").textContent="· "+$("rX").value;
+}
+["rSize","rH","rZoom","rX"].forEach(function(id){$(id).addEventListener("input",syncLabels)});
+syncLabels();
+$("res").addEventListener("change",function(){
+  var r=+$("res").value;canvas.width=r;canvas.height=r*16/9;
+});
+$("tFace").addEventListener("change",function(){
+  if($("tFace").checked&&!state.detector){state.detectorTried=false;initFace()}
+});
+$("copyTr").addEventListener("click",function(e){copyText($("transcript").value,e.target)});
+$("dlSrt").addEventListener("click",function(){
+  function ts(s){var h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;
+    return [h,m].map(function(v){return String(v).padStart(2,"0")}).join(":")+":"+
+      x.toFixed(3).padStart(6,"0").replace(".",",")}
+  var srt=state.captions.map(function(c,i){
+    return (i+1)+"\n"+ts(c.start)+" --> "+ts(c.end)+"\n"+
+      c.words.map(function(w){return w.w}).join(" ")+"\n";
+  }).join("\n");
+  var a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([srt],{type:"text/plain"}));
+  a.download="subtitulos.srt";a.click();
+});
+drawLoop();
+</script>
+</body>
+</html>

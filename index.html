@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <title>Clips IA Gratis</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo+Black&family=Bebas+Neue&family=Inter:wght@800;900&family=Montserrat:wght@800;900&family=Oswald:wght@600;700&family=Poppins:wght@700;800&family=Rubik:wght@700;800&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#0d0b1e;--panel:#1b1740;--panel2:#262058;--line:#37306e;--txt:#f4f3ff;--mut:#b3aedd;--lime:#b7e33c;--green:#2ee06f;--blue:#57b6ff;--lime-dim:rgba(183,227,60,.14);--amber:#f5b93f;--ink:#16200a;--r:18px}
 *{box-sizing:border-box}html{scroll-behavior:smooth}
@@ -73,6 +76,20 @@ footer{color:var(--mut);font-size:13.5px;text-align:center;margin-top:26px}
 @media(pointer:coarse){.mobileOnly{display:block}}
 #elapsed{font-weight:700;color:var(--blue);min-height:22px}
 #cancelAnalysis{width:100%;margin-top:10px;background:var(--panel);border:1.5px solid var(--amber);color:#ffd97a}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px}
+.seg button{text-align:left;padding:14px 15px;border-radius:16px;line-height:1.35}
+.seg button b{display:block;font-size:16.5px;margin-bottom:3px}
+.seg button span{display:block;font-size:13px;color:var(--mut);font-weight:600}
+.seg button.on{border-color:var(--lime);background:var(--lime-dim);box-shadow:inset 0 0 0 1px var(--lime)}
+.seg button.on span{color:var(--txt)}
+.ctlTitle{margin:20px 0 2px;font-size:16.5px}
+.fontGrid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}
+.fontGrid button{padding:9px 12px;min-height:56px;text-align:left;border-radius:12px}
+.fontGrid .sample{display:block;font-size:19px;line-height:1.15;white-space:nowrap;overflow:hidden}
+.fontGrid .fname{display:block;font-size:12px;color:var(--mut);font-weight:700;margin-top:2px}
+.fontGrid button.on{outline:2px solid var(--lime);background:var(--lime-dim)}
+.fontGrid button.on .fname{color:var(--txt)}
+.rangeHint{display:flex;justify-content:space-between;font-size:12px;color:var(--mut);font-weight:600;margin-top:-6px}
 </style>
 </head>
 <body>
@@ -80,7 +97,7 @@ footer{color:var(--mut);font-size:13.5px;text-align:center;margin-top:26px}
   <p class="alert" role="note">⚠️ <b>Aviso:</b> las canciones <b>SIN letra pegada</b> no se transcriben bien. Los vídeos normales de youtubers, streamers, podcast y entrevistas sí se transcriben bien. Si es una canción, elige el modo <b>«Canción»</b> y pega la letra. Y en todo: con voz clara y poco ruido de fondo sale mejor.</p>
   <span class="badge">100% gratis · sin registro · sin marca de agua</span>
   <h1>Tu vídeo entra.<br><span class="hl">Salen tus mejores clips.</span></h1>
-  <p class="mut" style="max-width:640px">La página analiza el vídeo completo, lo transcribe, saca los máximos clips posibles con más gancho (sin repetir), sigue la cara de quien habla en vertical 9:16 y pone subtítulos karaoke con su frase gancho. <b style="color:var(--txt)">Todo pasa en tu dispositivo: el vídeo no se sube a ningún servidor.</b></p>
+  <p class="mut" style="max-width:640px">La página analiza el vídeo completo, lo transcribe, saca los máximos clips posibles con más gancho (sin repetir), encuadra en vertical 9:16 siguiendo al personaje principal o en encuadre fijo, y pone subtítulos karaoke con su frase gancho, con la letra que tú mezcles para cada uno. <b style="color:var(--txt)">Todo pasa en tu dispositivo: el vídeo no se sube a ningún servidor.</b></p>
 
   <section class="card">
     <div class="step"><div class="num">1</div><div><h2>Sube tu vídeo</h2><p class="mut small">MP4, MOV o WebM. La primera vez se descarga el modelo de transcripción (40–80 MB; la calidad Máxima, unos 250 MB y es para ordenador): mejor con wifi. Después queda guardado en el navegador.</p></div></div>
@@ -112,8 +129,15 @@ footer{color:var(--mut);font-size:13.5px;text-align:center;margin-top:26px}
         <textarea id="lyrics" placeholder="Pega aquí el texto completo o la parte que sale en el vídeo…" style="min-height:150px"></textarea></label>
       <p class="small mut" id="lyricsHint">Si lo pegas, los subtítulos usarán tu texto exacto y la página solo buscará los tiempos en el audio.</p>
     </details>
+    <div style="margin-top:16px">
+      <label class="f">Encuadre del clip: elige un apartado</label>
+      <div class="seg frameSeg" role="group" aria-label="Modo de encuadre">
+        <button type="button" data-frame="follow" class="on" aria-pressed="true"><b>🎯 Seguir al personaje principal</b><span>El encuadre sigue la cara de quien habla; si hay dos personas, pantalla dividida.</span></button>
+        <button type="button" data-frame="fixed" aria-pressed="false"><b>🖼️ Sin seguir (encuadre fijo)</b><span>No sigue a nadie: encuadre fijo centrado, con zoom y desplazamiento manuales.</span></button>
+      </div>
+    </div>
+    <input type="checkbox" id="tFace" checked class="hide" aria-hidden="true" tabindex="-1">
     <div class="togs">
-      <label class="tog"><input type="checkbox" id="tFace" checked> Seguir la cara</label>
       <label class="tog"><input type="checkbox" id="tHook" checked> Frase gancho</label>
       <label class="tog"><input type="checkbox" id="tSubs" checked> Subtítulos</label>
     </div>
@@ -151,7 +175,28 @@ footer{color:var(--mut);font-size:13.5px;text-align:center;margin-top:26px}
         <div class="row" id="previewOut" style="justify-content:center"></div>
         <p class="small mut" id="faceNote" style="text-align:center"></p>
         <div style="margin-top:14px">
-          <label class="f">Estilo de subtítulos</label>
+          <h3 class="ctlTitle" style="margin-top:0">🎬 Encuadre</h3>
+          <div class="seg frameSeg" role="group" aria-label="Modo de encuadre">
+            <button type="button" data-frame="follow" class="on" aria-pressed="true"><b>🎯 Seguir al personaje principal</b><span>Sigue la cara de quien habla.</span></button>
+            <button type="button" data-frame="fixed" aria-pressed="false"><b>🖼️ Sin seguir (fijo)</b><span>Centrado, sin seguir a nadie.</span></button>
+          </div>
+          <label class="f" style="margin-top:12px">Zoom de cámara <span id="vZoom"></span><input type="range" id="rZoom" min="100" max="180" value="112"></label>
+          <label class="f">Mover encuadre ↔ <span id="vX"></span><input type="range" id="rX" min="-30" max="30" value="0"></label>
+          <label class="f">Mover encuadre ↕ <span id="vY"></span><input type="range" id="rY" min="-30" max="30" value="0"></label>
+
+          <h3 class="ctlTitle">🪝 Frase gancho (hook)</h3>
+          <label class="f">Letra de la frase gancho</label>
+          <div class="fontGrid" id="hookFonts" role="group" aria-label="Letra de la frase gancho"></div>
+          <label class="f" style="margin-top:12px">Tamaño de la frase <span id="vHookSize"></span><input type="range" id="rHookSize" min="24" max="64" value="40"></label>
+          <div class="rangeHint"><span>más pequeña</span><span>más grande</span></div>
+          <label class="f">Posición de la frase <span id="vHookY"></span><input type="range" id="rHookY" min="2" max="72" value="4"></label>
+          <div class="rangeHint"><span>⬆ más arriba</span><span>más abajo ⬇</span></div>
+
+          <h3 class="ctlTitle">💬 Subtítulos</h3>
+          <label class="f">Letra de los subtítulos</label>
+          <div class="fontGrid" id="subFonts" role="group" aria-label="Letra de los subtítulos"></div>
+          <p class="small mut">Mezcla como quieras: una letra para la frase gancho y otra distinta para los subtítulos.</p>
+          <label class="f" style="margin-top:10px">Color de los subtítulos</label>
           <div class="styles" id="styles">
             <button data-s="amarillo" class="on">Amarillo viral</button>
             <button data-s="blanco">Blanco limpio</button>
@@ -160,8 +205,6 @@ footer{color:var(--mut);font-size:13.5px;text-align:center;margin-top:26px}
           </div>
           <label class="f" style="margin-top:12px">Tamaño de letra <span id="vSize"></span><input type="range" id="rSize" min="30" max="66" value="46"></label>
           <label class="f">Altura de los subtítulos <span id="vH"></span><input type="range" id="rH" min="8" max="38" value="16"></label>
-          <label class="f">Zoom de cámara <span id="vZoom"></span><input type="range" id="rZoom" min="100" max="180" value="112"></label>
-          <label class="f">Mover encuadre ↔ <span id="vX"></span><input type="range" id="rX" min="-30" max="30" value="0"></label>
         </div>
         <div style="margin-top:18px">
           <h3>✏️ Corregir subtítulos de este clip</h3>
@@ -192,7 +235,40 @@ var $=function(id){return document.getElementById(id)};
 var video=$("orig"),canvas=$("prev"),ctx=canvas.getContext("2d");
 var state={file:null,url:null,duration:0,words:[],captions:[],energy:[],clips:[],sel:-1,style:"amarillo",
   face:null,faces:[],split:0,detector:null,detectorTried:false,lastDetect:0,lastTs:0,prevFaces:[],
-  smooth:null,exporting:false,cancelExport:false,analysing:false,leftTabWhileWorking:false,cancelled:false,cancelCurrent:null,wakeLock:null,analysisStart:0,elapsedTimer:null,asrWorker:null,asrReady:false,audioCtx:null,audioDest:null,srcNode:null,playingClip:false,frameToken:0,preparing:false};
+  smooth:null,subFont:"montserrat",hookFont:"anton",fontCache:{},exporting:false,cancelExport:false,analysing:false,leftTabWhileWorking:false,cancelled:false,cancelCurrent:null,wakeLock:null,analysisStart:0,elapsedTimer:null,asrWorker:null,asrReady:false,audioCtx:null,audioDest:null,srcNode:null,playingClip:false,frameToken:0,preparing:false};
+var FONTS={
+  montserrat:{name:"Montserrat ExtraBold",family:"Montserrat",weight:900},
+  poppins:{name:"Poppins Bold",family:"Poppins",weight:800},
+  anton:{name:"Anton",family:"Anton",weight:400},
+  bebas:{name:"Bebas Neue",family:"'Bebas Neue'",weight:400},
+  archivo:{name:"Archivo Black",family:"'Archivo Black'",weight:400},
+  rubik:{name:"Rubik Bold",family:"Rubik",weight:800},
+  oswald:{name:"Oswald",family:"Oswald",weight:700},
+  inter:{name:"Inter ExtraBold",family:"Inter",weight:900}};
+function fontString(key,size){
+  var f=FONTS[key]||FONTS.montserrat;
+  return f.weight+" "+size+"px "+f.family+",system-ui,sans-serif";
+}
+/* Espera a que las dos letras elegidas estén cargadas de verdad antes
+   de dibujar/exportar: si no, el clip saldría con la letra por defecto.
+   Con caché por pareja de letras y tope de espera: si Google Fonts no
+   responde, se sigue con la letra del sistema sin bloquear la página. */
+function ensureFonts(){
+  var key=state.subFont+"|"+state.hookFont;
+  if(state.fontCache[key])return state.fontCache[key];
+  var sample="ÁÉÍÓÚÑ ABCDEFGHIJKLMN abcdefghijklmn 0123456789 ¡!¿?";
+  var loads=[state.subFont,state.hookFont].map(function(k){
+    var f=FONTS[k]||FONTS.montserrat;
+    if(!document.fonts||!document.fonts.load)return Promise.resolve();
+    return document.fonts.load(f.weight+" 40px "+f.family,sample).catch(function(){});
+  });
+  var p=Promise.race([
+    Promise.all(loads),
+    new Promise(function(r){setTimeout(r,3000)})
+  ]).then(function(){try{draw()}catch(e){}});
+  state.fontCache[key]=p;
+  return p;
+}
 var STYLES={amarillo:{word:"#ffffff",active:"#ffe600",stroke:"#000000"},
   blanco:{word:"#ffffff",active:"#c6f542",stroke:"#000000"},
   rosa:{word:"#ffffff",active:"#ff5fa2",stroke:"#2a0a1a"},
@@ -1291,7 +1367,7 @@ function setFaceNote(){
   var el=$("faceNote");if(!el)return;
   var txt;
   if(!$("tFace").checked)
-    txt="Seguimiento de cara apagado: encuadre centrado (puedes moverlo con los controles).";
+    txt="🖼️ Encuadre fijo: no sigue a nadie. Ajusta zoom y desplazamiento con los controles.";
   else if(!state.detector)
     txt=state.detectorTried
       ?"Sin seguimiento de cara en este navegador: encuadre centrado (puedes moverlo con los controles)."
@@ -1364,13 +1440,13 @@ function runFaceDetection(now,force){
 }
 
 /* ---------- dibujo 9:16 ---------- */
-function cropRect(faceCx,faceCy,zoom,offX){
+function cropRect(faceCx,faceCy,zoom,offX,offY){
   var vw=video.videoWidth,vh=video.videoHeight,target=9/16;
   var cw,ch;
   if(vw/vh>target){ch=vh;cw=vh*target}else{cw=vw;ch=vw/target}
   cw/=zoom;ch/=zoom;
   var cx=faceCx*vw+offX*cw;
-  var cy=faceCy*vh+ch*0.12; /* cara a ~38% de altura */
+  var cy=faceCy*vh+ch*0.12+(offY||0)*ch; /* cara a ~38% de altura */
   var x=clamp(cx-cw/2,0,Math.max(0,vw-cw));
   var y=clamp(cy-ch/2,0,Math.max(0,vh-ch));
   return{x:x,y:y,w:cw,h:ch};
@@ -1398,7 +1474,7 @@ function draw(){
     ctx.fillText("aparecerá aquí 📱",W/2,H/2+28*scale);
     return;
   }
-  var zoom=+$("rZoom").value/100,offX=+$("rX").value/100;
+  var zoom=+$("rZoom").value/100,offX=+$("rX").value/100,offY=+$("rY").value/100;
   var follow=$("tFace").checked&&state.face;
   var tx=follow?state.face.cx:0.5,ty=follow?state.face.cy:0.42;
   if(!state.smooth)state.smooth={x:tx,y:ty};
@@ -1423,7 +1499,7 @@ function draw(){
     });
     ctx.fillStyle="#ffffff";ctx.fillRect(0,H/2-3*scale,W,6*scale);
   }else{
-    var r2=cropRect(state.smooth.x,state.smooth.y,zoom,offX);
+    var r2=cropRect(state.smooth.x,state.smooth.y,zoom,offX,offY);
     ctx.drawImage(video,r2.x,r2.y,r2.w,r2.h,0,0,W,H);
   }
   var clip=state.clips[state.sel],t=video.currentTime;
@@ -1432,16 +1508,19 @@ function draw(){
     /* Gancho largo: primero encoger la fuente para que quepa entero
        (hasta 3 líneas); si ni así cabe, recortar con «…» visible,
        nunca cortar en silencio. */
-    var hookTxt=clip.hook.toUpperCase(),fs=40*scale,lines=null,font="";
-    while(fs>=24*scale){
-      font="900 "+fs+"px system-ui";
+    var hookTxt=clip.hook.toUpperCase(),fs=+$("rHookSize").value*scale,lines=null,font="";
+    var minFs=Math.max(18*scale,fs*0.55);
+    while(fs>=minFs){
+      font=fontString(state.hookFont,fs);
       lines=wrapText(hookTxt,W-110*scale,font);
       var widest=0;ctx.font=font;
       lines.forEach(function(l){widest=Math.max(widest,ctx.measureText(l).width)});
       if(lines.length<=3&&widest<=W-110*scale)break;
       fs-=4*scale;
     }
-    font="900 "+fs+"px system-ui";ctx.font=font;
+    if(fs<minFs)fs=minFs;
+    font=fontString(state.hookFont,fs);ctx.font=font;
+    lines=wrapText(hookTxt,W-110*scale,font);
     if(lines.length>3){
       lines=lines.slice(0,3);
       var last=lines[2];
@@ -1458,11 +1537,14 @@ function draw(){
     var maxW=0;ctx.font=font;
     lines.forEach(function(l){maxW=Math.max(maxW,ctx.measureText(l).width)});
     var boxW=Math.min(W-36*scale,maxW+44*scale);
+    /* posición vertical elegida, sin salirse nunca del encuadre */
+    var hookTop=clamp((+$("rHookY").value/100)*H,12*scale,
+      Math.max(12*scale,H-boxH-16*scale));
     ctx.fillStyle="rgba(0,0,0,0.78)";
-    roundRect((W-boxW)/2,44*scale,boxW,boxH,24*scale);ctx.fill();
+    roundRect((W-boxW)/2,hookTop,boxW,boxH,24*scale);ctx.fill();
     ctx.strokeStyle="#ffffff";ctx.lineWidth=3*scale;ctx.stroke();
     ctx.fillStyle="#ffffff";ctx.textAlign="center";ctx.textBaseline="middle";
-    lines.forEach(function(l,i){ctx.fillText(l,W/2,44*scale+15*scale+lh*(i+0.5))});
+    lines.forEach(function(l,i){ctx.fillText(l,W/2,hookTop+15*scale+lh*(i+0.5))});
   }
   /* subtítulos karaoke: desde el segundo 0 del clip, solo palabras
      del propio clip. Si el clip empieza a mitad de caption, se
@@ -1489,7 +1571,7 @@ function draw(){
         return w.end>clipStart+0.01&&t>=w.start-0.03&&t<=w.end+0.03;
       }
       /* partir en líneas por ancho */
-      ctx.font="900 "+base+"px system-ui";
+      ctx.font=fontString(state.subFont,base);
       var lines2=[[]],lw=0;
       words.forEach(function(w,idx){
         var ww=ctx.measureText(w+" ").width;
@@ -1503,7 +1585,7 @@ function draw(){
       lines2.forEach(function(lineIdx,li){
         var widths=lineIdx.map(function(idx){
           var active=isActive(capWords[idx]);
-          ctx.font="900 "+(base*(active?1.14:1))+"px system-ui";
+          ctx.font=fontString(state.subFont,base*(active?1.14:1));
           return ctx.measureText(words[idx]).width;
         });
         var gap=base*0.32,total=widths.reduce(function(a,b){return a+b},0)+gap*(lineIdx.length-1);
@@ -1511,7 +1593,7 @@ function draw(){
         lineIdx.forEach(function(idx,wi){
           var active=isActive(capWords[idx]);
           var fsize=base*(active?1.14:1);
-          ctx.font="900 "+fsize+"px system-ui";
+          ctx.font=fontString(state.subFont,fsize);
           ctx.textAlign="left";
           ctx.lineJoin="round";ctx.strokeStyle=st.stroke;ctx.lineWidth=fsize*0.22;
           ctx.strokeText(words[idx],x,y);
@@ -1794,7 +1876,7 @@ function prepareAtClipStart(c){
   video.pause();
   state.playingClip=false;
   $("playBtn").textContent="▶ Ver clip";
-  return seekTo(c.start).then(waitPaintedFrame).then(function(){
+  return ensureFonts().then(function(){return seekTo(c.start)}).then(waitPaintedFrame).then(function(){
     var needFace=$("tFace").checked&&!state.detector&&!state.detectorTried;
     return needFace?initFace(true):null;
   }).then(function(){
@@ -2207,9 +2289,79 @@ function syncLabels(){
   $("vH").textContent="· "+$("rH").value+"%";
   $("vZoom").textContent="· "+(+$("rZoom").value/100).toFixed(2)+"×";
   $("vX").textContent="· "+$("rX").value;
+  $("vY").textContent="· "+$("rY").value;
+  $("vHookSize").textContent="· "+$("rHookSize").value;
+  $("vHookY").textContent="· "+$("rHookY").value+"%";
 }
-["rSize","rH","rZoom","rX"].forEach(function(id){$(id).addEventListener("input",syncLabels)});
+["rSize","rH","rZoom","rX","rY","rHookSize","rHookY"].forEach(function(id){
+  $(id).addEventListener("input",function(){syncLabels();draw()})});
 syncLabels();
+/* Dos apartados de encuadre, sincronizados en ajustes y vista previa.
+   El cambio se ve al instante y es el que usa la exportación, porque
+   ambos leen el mismo interruptor interno (tFace) al dibujar. */
+function syncFrameSegs(){
+  var mode=$("tFace").checked?"follow":"fixed";
+  document.querySelectorAll(".frameSeg button").forEach(function(b){
+    var on=b.dataset.frame===mode;
+    b.classList.toggle("on",on);
+    b.setAttribute("aria-pressed",on?"true":"false");
+  });
+}
+function setFrameMode(mode){
+  var follow=mode==="follow";
+  if($("tFace").checked===follow){syncFrameSegs();return}
+  $("tFace").checked=follow;
+  syncFrameSegs();
+  if(follow){
+    state.smooth=null;
+    if(!state.detector){state.detectorTried=false;initFace(true).then(function(){forceDetectFace();draw()})}
+    else{forceDetectFace()}
+  }else{
+    /* fijo de verdad: ni cara ni pantalla dividida, centrado ya */
+    state.split=0;
+    state.smooth={x:0.5,y:0.42};
+  }
+  setFaceNote();
+  draw();
+}
+document.querySelectorAll(".frameSeg").forEach(function(seg){
+  seg.addEventListener("click",function(e){
+    var b=e.target.closest("button[data-frame]");if(!b)return;
+    setFrameMode(b.dataset.frame);
+  });
+});
+syncFrameSegs();
+/* Selectores de letra con muestra en su propia tipografía */
+function buildFontPicker(elId,stateKey){
+  var box=$(elId);box.innerHTML="";
+  Object.keys(FONTS).forEach(function(key){
+    var f=FONTS[key];
+    var b=document.createElement("button");
+    b.type="button";b.dataset.font=key;
+    b.setAttribute("aria-pressed",state[stateKey]===key?"true":"false");
+    if(state[stateKey]===key)b.className="on";
+    var sample=document.createElement("span");sample.className="sample";
+    sample.textContent="Viral 123";
+    sample.style.fontFamily=f.family+",system-ui,sans-serif";
+    sample.style.fontWeight=f.weight;
+    var name=document.createElement("span");name.className="fname";
+    name.textContent=f.name;
+    b.appendChild(sample);b.appendChild(name);
+    b.addEventListener("click",function(){
+      state[stateKey]=key;
+      box.querySelectorAll("button").forEach(function(x){
+        var on=x===b;x.classList.toggle("on",on);
+        x.setAttribute("aria-pressed",on?"true":"false");
+      });
+      ensureFonts().then(function(){draw()});
+      draw();
+    });
+    box.appendChild(b);
+  });
+}
+buildFontPicker("subFonts","subFont");
+buildFontPicker("hookFonts","hookFont");
+ensureFonts();
 var lastRes=$("res").value;
 $("res").addEventListener("change",function(){
   /* Cambiar la resolución a mitad de exportación borra el canvas
@@ -2223,8 +2375,9 @@ $("res").addEventListener("change",function(){
   var r=+$("res").value;canvas.width=r;canvas.height=r*16/9;draw();
 });
 $("tFace").addEventListener("change",function(){
+  syncFrameSegs();
   if($("tFace").checked&&!state.detector){state.detectorTried=false;initFace()}
-  setFaceNote();
+  setFaceNote();draw();
 });
 $("copyTr").addEventListener("click",function(e){
   if(!$("transcript").value.trim()){

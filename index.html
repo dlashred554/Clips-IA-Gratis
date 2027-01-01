@@ -272,13 +272,22 @@ var WORKER_CODE=[
 "async function load(model,forceWasm){",
 " if(cached&&cachedModel===model&&(!forceWasm||cachedDevice==='wasm'))return cached;",
 " var prog=function(p){self.postMessage({type:'progress',p:p})};",
+" /* Comprobar el adaptador DE VERDAD: navigator.gpu puede existir sin",
+"    gráfica utilizable, y tocar WebGPU sin adaptador mata también el",
+"    fallback WASM en este mismo worker. Sin adaptador: directo a WASM. */",
+" var adapter=null;",
 " if(!forceWasm&&typeof navigator!=='undefined'&&navigator.gpu){",
-"  try{",
-"   cached=await pipeline('automatic-speech-recognition',model,",
-"    {device:'webgpu',dtype:{encoder_model:'fp32',decoder_model_merged:'q4'},progress_callback:prog});",
-"   cachedModel=model;cachedDevice='webgpu';",
-"   self.postMessage({type:'phase',phase:'webgpu'});return cached;",
-"  }catch(e){self.postMessage({type:'phase',phase:'fallback'});}",
+"  try{adapter=await navigator.gpu.requestAdapter();}catch(e){adapter=null;}",
+"  if(!adapter)self.postMessage({type:'phase',phase:'nowebgpu'});",
+" }",
+" if(adapter){",
+"  /* Si WebGPU falla aquí o al transcribir, NO se reintenta WASM en este",
+"     worker (onnxruntime queda contaminado): se avisa y la página crea",
+"     un worker nuevo forzado a WASM. */",
+"  cached=await pipeline('automatic-speech-recognition',model,",
+"   {device:'webgpu',dtype:{encoder_model:'fp32',decoder_model_merged:'q4'},progress_callback:prog});",
+"  cachedModel=model;cachedDevice='webgpu';",
+"  self.postMessage({type:'phase',phase:'webgpu'});return cached;",
 " }",
 " cached=await pipeline('automatic-speech-recognition',model,",
 "  {dtype:'q8',device:'wasm',progress_callback:prog});",
@@ -292,20 +301,12 @@ var WORKER_CODE=[
 "self.onmessage=async function(e){",
 " var d=e.data;if(d.type!=='run')return;",
 " try{",
-"  var asr=await load(d.model,false);",
+"  var asr=await load(d.model,!!d.forceWasm);",
 "  self.postMessage({type:'phase',phase:'transcribing'});",
-"  var out=null;",
-"  try{out=await runOnce(asr,d.audio,d.language);}",
-"  catch(err1){out=null;}",
-"  if((!out||badText(out.text))&&cachedDevice==='webgpu'){",
-"   self.postMessage({type:'phase',phase:'fallback'});",
-"   cached=null;cachedModel='';",
-"   asr=await load(d.model,true);",
-"   out=await runOnce(asr,d.audio,d.language);",
-"  }",
+"  var out=await runOnce(asr,d.audio,d.language);",
 "  if(!out)throw new Error('transcripcion-vacia');",
-"  self.postMessage({type:'done',text:out.text||'',chunks:out.chunks||[]});",
-" }catch(err){self.postMessage({type:'error',message:String(err&&err.message||err)});}",
+"  self.postMessage({type:'done',text:out.text||'',chunks:out.chunks||[],device:cachedDevice});",
+" }catch(err){self.postMessage({type:'error',message:String(err&&err.message||err),device:cachedDevice});}",
 "};"
 ].join("\n");
 
@@ -329,82 +330,148 @@ function isBadTranscript(t){
   }
   return false;
 }
-function transcribeWorker(audio,model,language){
+function transcribeWorker(audio,model,language,forceWasm){
   return new Promise(function(resolve,reject){
+    /* Modo normal forzado = worker NUEVO y limpio: si el modo rápido
+       (WebGPU) falló, su worker puede quedar contaminado y arrastrar
+       el error al WASM. Nunca se reutiliza. */
+    if(forceWasm&&state.asrWorker){
+      try{state.asrWorker.terminate()}catch(e){}
+      state.asrWorker=null;state.asrReady=false;
+    }
     var w=state.asrWorker,settled=false;
     if(!w){
       var url=URL.createObjectURL(new Blob([WORKER_CODE],{type:"text/javascript"}));
       try{w=new Worker(url,{type:"module"})}catch(e){reject(e);return}
       state.asrWorker=w;state.asrReady=false;
     }
-    var readyTimer=null;
+    var readyTimer=null,startedAt=Date.now(),lastActivity=Date.now(),warned=false;
     function send(){
+      lastActivity=Date.now();
       var copy=audio.slice();
-      w.postMessage({type:"run",model:model,language:language,audio:copy},[copy.buffer]);
+      w.postMessage({type:"run",model:model,language:language,audio:copy,
+        forceWasm:!!forceWasm},[copy.buffer]);
+    }
+    function stopTimers(){
+      if(readyTimer)clearTimeout(readyTimer);
+      clearInterval(beat);
     }
     function fail(err){
-      if(settled)return;settled=true;
-      if(readyTimer)clearTimeout(readyTimer);
+      if(settled)return;settled=true;stopTimers();
       try{w.terminate()}catch(e){}
       if(state.asrWorker===w){state.asrWorker=null;state.asrReady=false}
       reject(err);
     }
+    /* Latido: que la barra nunca se quede parada en silencio. Si pasa
+       mucho sin progreso, aviso claro en español con qué hacer. */
+    var beat=setInterval(function(){
+      if(settled)return;
+      var idle=(Date.now()-lastActivity)/1000;
+      var total=Math.round((Date.now()-startedAt)/1000);
+      if(idle>240&&!warned){
+        warned=true;
+        showError("⏳ Esto está tardando mucho más de lo normal ("+fmt(total)+
+          " sin avance visible). Puede ser la primera descarga del modelo con "+
+          "mala conexión, o un vídeo muy largo en modo normal. No cierres la "+
+          "pestaña: sigue trabajando. Si en unos minutos no termina, recarga "+
+          "la página, elige calidad «Rápida» y prueba con un vídeo más corto.");
+      }else if(idle>45){
+        setStatus("Sigue trabajando… lleva "+fmt(total)+
+          ". La primera vez descarga el modelo y el modo normal tarda; "+
+          "no cierres la pestaña.",null);
+      }
+    },10000);
     if(!state.asrReady)
-      readyTimer=setTimeout(function(){fail(new Error("worker-timeout"))},90000);
+      readyTimer=setTimeout(function(){fail(new Error("worker-timeout"))},180000);
     w.onmessage=function(e){
-      var d=e.data||{};
+      var d=e.data||{};lastActivity=Date.now();
       if(d.type==="ready"){
         state.asrReady=true;
         if(readyTimer)clearTimeout(readyTimer);
         send();
       }else if(d.type==="progress"){onModelProgress(d.p)}
       else if(d.type==="phase"){
-        if(d.phase==="webgpu")
+        if(d.phase==="nowebgpu"){
+          state.noWebgpu=true;
+          setStatus("Tu navegador no tiene gráfica compatible para el modo rápido; sigo en modo normal…",50);
+        }else if(d.phase==="webgpu")
           setStatus("Transcribiendo rápido con la tarjeta gráfica (WebGPU)…",55);
-        else if(d.phase==="fallback")
-          setStatus("El modo rápido no funcionó aquí; sigo en modo normal (tarda un poco más)…",55);
+        else if(state.noWebgpu||forceWasm)
+          setStatus("Transcribiendo en modo normal palabra a palabra… puede tardar unos minutos; no cierres la pestaña.",55);
         else
           setStatus("Transcribiendo tu vídeo palabra a palabra… no cierres la pestaña.",55);
       }
-      else if(d.type==="done"){if(!settled){settled=true;resolve(d)}}
+      else if(d.type==="done"){
+        if(!settled){settled=true;stopTimers();if(warned)showError("");resolve(d)}
+      }
       else if(d.type==="error"){fail(new Error(d.message))}
     };
     w.onerror=function(e){fail(new Error(e.message||"worker-error"))};
     if(state.asrReady)send(); /* modelo ya cacheado en el worker */
   });
 }
+/* Cadena robusta: intento normal (WebGPU solo si hay adaptador real);
+   si falla o el texto sale malo viniendo de WebGPU, worker NUEVO forzado
+   a WASM; y si ni eso, hilo principal solo-WASM. La usuaria no toca nada
+   y nunca ve el error técnico de backend como fallo final si el modo
+   normal puede seguir. */
+function transcribeAll(audio,model,language){
+  state.noWebgpu=false;
+  function freshWasm(why){
+    setStatus(why+" Sigo en modo normal con un motor limpio, sin que toques nada…",50);
+    return transcribeWorker(audio,model,language,true);
+  }
+  return transcribeWorker(audio,model,language,false).then(function(out){
+    if(out.device==="webgpu"&&isBadTranscript(out.text))
+      return freshWasm("El modo rápido devolvió una transcripción mala.");
+    return out;
+  }).catch(function(){
+    return freshWasm("El modo rápido no funcionó en este navegador.");
+  }).catch(function(){
+    return transcribeMain(audio,model,language);
+  });
+}
 function transcribeMain(audio,model,language){
-  setStatus("El modo rápido falló; transcribo en la propia página…",20);
+  /* Último recurso, SOLO WASM: aquí nunca se toca WebGPU, para no
+     repetir el error de backend que tumbó los intentos anteriores. */
+  setStatus("Transcribo en modo normal dentro de la propia página…",20);
+  var startedAt=Date.now(),lastActivity=Date.now(),warned=false,done=false;
+  var beat=setInterval(function(){
+    if(done)return;
+    var idle=(Date.now()-lastActivity)/1000;
+    var total=Math.round((Date.now()-startedAt)/1000);
+    if(idle>240&&!warned){
+      warned=true;
+      showError("⏳ Esto está tardando mucho más de lo normal ("+fmt(total)+
+        " sin avance visible). Puede ser la primera descarga del modelo con "+
+        "mala conexión, o un vídeo muy largo en modo normal. No cierres la "+
+        "pestaña: sigue trabajando. Si en unos minutos no termina, recarga "+
+        "la página, elige calidad «Rápida» y prueba con un vídeo más corto.");
+    }else if(idle>45){
+      setStatus("Sigue trabajando en modo normal… lleva "+fmt(total)+
+        ". No cierres la pestaña.",null);
+    }
+  },10000);
+  function progress(p){lastActivity=Date.now();onModelProgress(p)}
   return import("https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1").then(function(mod){
     mod.env.allowLocalModels=false;
-    function load(forceWasm){
-      if(!forceWasm&&navigator.gpu)
-        return mod.pipeline("automatic-speech-recognition",model,
-          {device:"webgpu",dtype:{encoder_model:"fp32",decoder_model_merged:"q4"},
-           progress_callback:onModelProgress})
-          .then(function(asr){return{asr:asr,device:"webgpu"}})
-          .catch(function(){return load(true)});
-      return mod.pipeline("automatic-speech-recognition",model,
-        {dtype:"q8",device:"wasm",progress_callback:onModelProgress})
-        .then(function(asr){return{asr:asr,device:"wasm"}});
-    }
-    function runOnce(asr){
-      setStatus("Transcribiendo tu vídeo palabra a palabra… no cierres la pestaña.",55);
-      var opts={return_timestamps:"word",chunk_length_s:30,stride_length_s:5,
-        task:"transcribe",no_repeat_ngram_size:8};
-      if(language)opts.language=language;
-      return asr(audio,opts).catch(function(){
-        opts.return_timestamps=true;return asr(audio,opts)});
-    }
-    return load(false).then(function(loaded){
-      return runOnce(loaded.asr).catch(function(){return null}).then(function(out){
-        if((!out||isBadTranscript(out.text))&&loaded.device==="webgpu")
-          return load(true).then(function(w2){return runOnce(w2.asr)});
-        if(!out)throw new Error("transcripcion-vacia");
-        return out;
-      });
-    });
-  }).then(function(out){return{text:out.text||"",chunks:out.chunks||[]}});
+    return mod.pipeline("automatic-speech-recognition",model,
+      {dtype:"q8",device:"wasm",progress_callback:progress});
+  }).then(function(asr){
+    lastActivity=Date.now();
+    setStatus("Transcribiendo en modo normal palabra a palabra… puede tardar unos minutos; no cierres la pestaña.",55);
+    var opts={return_timestamps:"word",chunk_length_s:30,stride_length_s:5,
+      task:"transcribe",no_repeat_ngram_size:8};
+    if(language)opts.language=language;
+    return asr(audio,opts).catch(function(){
+      opts.return_timestamps=true;return asr(audio,opts)});
+  }).then(function(out){
+    done=true;clearInterval(beat);if(warned)showError("");
+    return{text:out.text||"",chunks:out.chunks||[],device:"wasm"};
+  }).catch(function(e){
+    done=true;clearInterval(beat);
+    throw e;
+  });
 }
 function normalizeWords(chunks){
   var words=[];
@@ -1290,9 +1357,7 @@ $("go").addEventListener("click",function(){
   setStatus("Leyendo el audio de tu vídeo…",10);
   extractAudio(state.file).then(function(audio){
     setStatus("Preparando la transcripción…",14);
-    return transcribeWorker(audio,model,language).catch(function(e){
-      return transcribeMain(audio,model,language);
-    });
+    return transcribeAll(audio,model,language);
   }).then(function(out){
     state.words=normalizeWords(out.chunks);
     var pasted=$("lyrics").value.trim();

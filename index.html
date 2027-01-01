@@ -198,7 +198,7 @@ var STYLES={amarillo:{word:"#ffffff",active:"#ffe600",stroke:"#000000"},
   rosa:{word:"#ffffff",active:"#ff5fa2",stroke:"#2a0a1a"},
   verde:{word:"#ffffff",active:"#39ff6a",stroke:"#02140a"}};
 
-function fmt(s){s=Math.max(0,s||0);var m=Math.floor(s/60),x=Math.floor(s%60);return m+":"+(x<10?"0":"")+x}
+function fmt(s){if(!Number.isFinite(s)||s<0)s=0;var m=Math.floor(s/60),x=Math.floor(s%60);return m+":"+(x<10?"0":"")+x}
 function setStatus(t,p){$("status").textContent=t;if(p!=null)$("prog").style.width=Math.max(0,Math.min(100,p))+"%"}
 function showError(t){var e=$("error");e.textContent=t;e.style.display=t?"block":"none"}
 function clamp(v,a,b){return Math.max(a,Math.min(b,v))}
@@ -329,9 +329,10 @@ function loadFile(f){
   if(!/^video\//.test(f.type)&&!/\.(mp4|mov|webm|m4v)$/i.test(f.name)){
     showError("Eso no parece un vídeo. Elige un archivo MP4, MOV o WebM.");return}
   fileIn.value=""; /* poder volver a elegir el mismo archivo después */
-  state.file=f;state.clips=[];state.sel=-1;state.smooth=null;state.face=null;state.faces=[];
+  state.file=f;state.duration=0;state.clips=[];state.sel=-1;state.smooth=null;state.face=null;state.faces=[];
   state.words=[];state.captions=[];state.playingClip=false;state.split=0;
   state.generatedSettings=null;state.frameToken++;
+  $("go").disabled=true;
   $("transcript").value="";$("previewOut").innerHTML="";$("faceNote").textContent="";
   $("clipNote").style.display="none";$("settingsNote").style.display="none";
   if(state.url)URL.revokeObjectURL(state.url);
@@ -341,12 +342,17 @@ function loadFile(f){
   $("results").classList.add("hide");
   setStatus("Cargando el vídeo…",4);
   video.onloadedmetadata=function(){
-    state.duration=video.duration||0;
+    /* Algunos WebM (p. ej. grabados en Chrome) llegan con duration = Infinity.
+       Si se guarda así, pickClips entra en un bucle infinito; se rellena al leer el audio. */
+    state.duration=Number.isFinite(video.duration)&&video.duration>0?video.duration:0;
     $("go").disabled=false;
-    setStatus("Vídeo listo ("+fmt(state.duration)+"). Pulsa «Sacar mis clips».",8);
+    setStatus("Vídeo listo"+(state.duration?" ("+fmt(state.duration)+")":"")+". Pulsa «Sacar mis clips».",8);
     drawLoop();
   };
-  video.onerror=function(){showError("Tu navegador no puede reproducir este vídeo. Prueba a convertirlo a MP4 o ábrelo en Chrome.")};
+  video.onerror=function(){
+    state.duration=0;$("go").disabled=true;
+    showError("Tu navegador no puede reproducir este vídeo. Prueba a convertirlo a MP4 o ábrelo en Chrome.");
+  };
 }
 
 /* ---------- audio ---------- */
@@ -357,6 +363,8 @@ function extractAudio(file){
     var ac=new AC();
     return ac.decodeAudioData(buf).then(function(decoded){
       var dur=decoded.duration,len=Math.ceil(dur*16000);
+      if((!state.duration||!Number.isFinite(state.duration))&&Number.isFinite(dur)&&dur>0)
+        state.duration=dur;
       var off=new OfflineAudioContext(1,len,16000);
       var src=off.createBufferSource();src.buffer=decoded;src.connect(off.destination);src.start();
       return off.startRendering().then(function(rendered){
@@ -1599,8 +1607,9 @@ function renderClips(){
     function applyTime(which,input,rewrite){
       var v=parseFloat(input.value);
       if(isNaN(v)){if(rewrite)input.value=(which==="ini"?c.start:c.end).toFixed(1);return}
+      var maxEnd=state.duration||c.end;
       if(which==="ini")c.start=clamp(v,0,Math.max(0,c.end-2));
-      else c.end=clamp(v,c.start+2,state.duration||c.end);
+      else c.end=clamp(v,Math.min(c.start+2,maxEnd),maxEnd);
       if(rewrite)input.value=(which==="ini"?c.start:c.end).toFixed(1);
       syncTitle();
       if(i===state.sel)renderCues(c);

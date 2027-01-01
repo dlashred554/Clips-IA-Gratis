@@ -61,6 +61,10 @@ details{margin-top:14px}summary{cursor:pointer;font-weight:800;padding:10px 0;mi
 .cue span{color:var(--mut);font-size:13px;font-weight:800;text-align:right}
 .cue input{margin-top:0;min-height:44px}
 footer{color:var(--mut);font-size:13.5px;text-align:center;margin-top:26px}
+.mobileOnly{display:none}
+@media(pointer:coarse){.mobileOnly{display:block}}
+#elapsed{font-weight:700;color:var(--lime);min-height:22px}
+#cancelAnalysis{width:100%;margin-top:10px;background:#3a1420;border:1px solid #7a2b3d;color:#ffd7d7}
 </style>
 </head>
 <body>
@@ -86,7 +90,7 @@ footer{color:var(--mut);font-size:13.5px;text-align:center;margin-top:26px}
       <label class="f">Idioma del vídeo
         <select id="lang"><option value="spanish" selected>Español</option><option value="english">Inglés</option><option value="">Detectar solo</option></select></label>
       <label class="f">Calidad de transcripción
-        <select id="quality"><option value="base" selected>Buena (recomendada)</option><option value="small">Máxima · ordenador y wifi (tarda más)</option><option value="tiny">Rápida (móviles flojos)</option></select></label>
+        <select id="quality"><option value="base" selected>Buena (recomendada)</option><option value="small">Máxima (solo ordenador potente, tarda mucho)</option><option value="tiny">Rápida (móvil flojo)</option></select><span class="small mut" id="qualityHelp" style="display:block;margin-top:5px;font-weight:500">Buena transcribe bien y no se queda cargando. Máxima solo en ordenador potente con gráfica compatible; si no, la página baja sola a Buena.</span></label>
       <label class="f">¿Cuántos clips?
         <select id="nclips"><option value="max" selected>Máximos posibles ⭐</option><option>3</option><option>5</option><option>7</option><option>10</option></select></label>
       <label class="f">Duración de cada clip
@@ -109,7 +113,11 @@ footer{color:var(--mut);font-size:13.5px;text-align:center;margin-top:26px}
 
   <section class="card">
     <div class="step"><div class="num">2</div><div><h2>Analizar y sacar los clips</h2><p class="mut small">Transcribe palabra a palabra, puntúa cada momento por gancho, energía de voz y cierre, y descarta los repetidos.</p></div></div>
-    <p style="margin-top:14px"><button class="primary" id="go" disabled>✂️ Sacar mis clips</button></p>
+    <p class="small mut mobileOnly" style="margin-top:12px">📱 No cierres ni bloquees el móvil mientras trabaja; puedes girarlo, pero déjalo en esta pestaña.</p>
+    <p class="warn" id="qualityNote" role="status"></p>
+    <p style="margin-top:14px"><button class="primary" id="go" disabled>✂️ Sacar mis clips</button>
+    <button id="cancelAnalysis" class="hide">✕ Cancelar</button></p>
+    <p id="elapsed" role="status"></p>
     <div class="bar"><i id="prog"></i></div>
     <p id="status">Primero sube un vídeo 👆</p>
     <div id="error" role="alert"></div>
@@ -175,7 +183,7 @@ var $=function(id){return document.getElementById(id)};
 var video=$("orig"),canvas=$("prev"),ctx=canvas.getContext("2d");
 var state={file:null,url:null,duration:0,words:[],captions:[],energy:[],clips:[],sel:-1,style:"amarillo",
   face:null,faces:[],split:0,detector:null,detectorTried:false,lastDetect:0,lastTs:0,prevFaces:[],
-  smooth:null,exporting:false,cancelExport:false,asrWorker:null,asrReady:false,audioCtx:null,audioDest:null,srcNode:null,playingClip:false};
+  smooth:null,exporting:false,cancelExport:false,analysing:false,leftTabWhileWorking:false,cancelled:false,cancelCurrent:null,wakeLock:null,analysisStart:0,elapsedTimer:null,asrWorker:null,asrReady:false,audioCtx:null,audioDest:null,srcNode:null,playingClip:false};
 var STYLES={amarillo:{word:"#ffffff",active:"#ffe600",stroke:"#000000"},
   blanco:{word:"#ffffff",active:"#c6f542",stroke:"#000000"},
   rosa:{word:"#ffffff",active:"#ff5fa2",stroke:"#2a0a1a"},
@@ -185,6 +193,74 @@ function fmt(s){s=Math.max(0,s||0);var m=Math.floor(s/60),x=Math.floor(s%60);ret
 function setStatus(t,p){$("status").textContent=t;if(p!=null)$("prog").style.width=Math.max(0,Math.min(100,p))+"%"}
 function showError(t){var e=$("error");e.textContent=t;e.style.display=t?"block":"none"}
 function clamp(v,a,b){return Math.max(a,Math.min(b,v))}
+function isMobileDevice(){
+  if(/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent||""))return true;
+  var coarse=window.matchMedia&&matchMedia("(pointer:coarse)").matches;
+  var small=Math.min(screen.width||9999,screen.height||9999)<=820;
+  return !!(coarse&&small);
+}
+function hasWebGPUAdapter(){
+  if(!navigator.gpu||!navigator.gpu.requestAdapter)return Promise.resolve(false);
+  return navigator.gpu.requestAdapter().then(function(a){return !!a}).catch(function(){return false});
+}
+function acquireWakeLock(){
+  if(!navigator.wakeLock||!navigator.wakeLock.request||state.wakeLock)return;
+  navigator.wakeLock.request("screen").then(function(lock){
+    state.wakeLock=lock;
+    lock.addEventListener&&lock.addEventListener("release",function(){if(state.wakeLock===lock)state.wakeLock=null});
+  }).catch(function(){});
+}
+function releaseWakeLock(){
+  if(state.wakeLock){try{state.wakeLock.release()}catch(e){}state.wakeLock=null}
+}
+function startElapsed(){
+  stopElapsed();state.analysisStart=Date.now();
+  var el=$("elapsed");
+  function tick(){
+    var sec=Math.round((Date.now()-state.analysisStart)/1000);
+    el.textContent="⏳ Lleva "+fmt(sec)+" trabajando…"+
+      (sec>=120?" Si tarda demasiado, cancela y prueba calidad buena/rápida o un vídeo más corto.":"");
+  }
+  tick();state.elapsedTimer=setInterval(tick,1000);
+}
+function stopElapsed(){
+  if(state.elapsedTimer)clearInterval(state.elapsedTimer);
+  state.elapsedTimer=null;var el=$("elapsed");if(el)el.textContent="";
+}
+/* Girar el móvil / cambiar el tamaño: solo redibujar. Nunca reiniciar
+   estado, worker, vídeo, clips ni progreso. El canvas mantiene su
+   resolución interna; el CSS ya lo adapta al nuevo ancho. */
+var resizeTimer=null;
+function onResize(){
+  clearTimeout(resizeTimer);
+  resizeTimer=setTimeout(function(){try{syncLabels();draw()}catch(e){}},80);
+}
+window.addEventListener("resize",onResize);
+window.addEventListener("orientationchange",onResize);
+if(window.visualViewport)visualViewport.addEventListener("resize",onResize);
+var LEFT_TAB_MSG="⚠️ Has salido de la pestaña; quédate aquí y no cierres ni bloquees el móvil hasta que termine.";
+function clearLeftTabWarning(){
+  if(state.analysing||state.exporting)return;
+  state.leftTabWhileWorking=false;
+  var e=$("error");
+  if(e&&e.textContent.indexOf("Has salido de la pestaña")>-1)showError("");
+}
+document.addEventListener("visibilitychange",function(){
+  if(document.hidden&&(state.analysing||state.exporting)){
+    /* No escribir el aviso ahora: estando oculta nadie lo lee y al
+       volver se borraría. Solo recordar que salió. */
+    state.leftTabWhileWorking=true;
+  }else if(!document.hidden&&(state.analysing||state.exporting)){
+    /* Al volver, aviso persistente: no se borra aquí; lo quita
+       clearLeftTabWarning() cuando el trabajo termina. */
+    state.leftTabWhileWorking=true;
+    showError(LEFT_TAB_MSG);
+    acquireWakeLock();
+    try{draw()}catch(e){}
+  }else if(!document.hidden){
+    clearLeftTabWarning();
+  }
+});
 
 /* ---------- subida ---------- */
 var drop=$("drop"),fileIn=$("file");
@@ -357,6 +433,7 @@ function transcribeWorker(audio,model,language,forceWasm){
     function stopTimers(){
       if(readyTimer)clearTimeout(readyTimer);
       clearInterval(beat);
+      if(state.cancelCurrent)state.cancelCurrent=null;
     }
     function fail(err){
       if(settled)return;settled=true;stopTimers();
@@ -364,6 +441,7 @@ function transcribeWorker(audio,model,language,forceWasm){
       if(state.asrWorker===w){state.asrWorker=null;state.asrReady=false}
       reject(err);
     }
+    state.cancelCurrent=function(){fail(new Error("cancelado-usuario"))};
     /* Latido: que la barra nunca se quede parada en silencio. Si pasa
        mucho sin progreso, aviso claro en español con qué hacer. */
     var beat=setInterval(function(){
@@ -424,12 +502,15 @@ function transcribeAll(audio,model,language){
     return transcribeWorker(audio,model,language,true);
   }
   return transcribeWorker(audio,model,language,false).then(function(out){
+    if(state.cancelled)throw new Error("cancelado-usuario");
     if(out.device==="webgpu"&&isBadTranscript(out.text))
       return freshWasm("El modo rápido devolvió una transcripción mala.");
     return out;
-  }).catch(function(){
+  }).catch(function(e){
+    if(state.cancelled||(e&&e.message==="cancelado-usuario"))throw e;
     return freshWasm("El modo rápido no funcionó en este navegador.");
-  }).catch(function(){
+  }).catch(function(e){
+    if(state.cancelled||(e&&e.message==="cancelado-usuario"))throw e;
     return transcribeMain(audio,model,language);
   });
 }
@@ -460,6 +541,7 @@ function transcribeMain(audio,model,language){
     return mod.pipeline("automatic-speech-recognition",model,
       {dtype:"q8",device:"wasm",progress_callback:progress});
   }).then(function(asr){
+    if(state.cancelled)throw new Error("cancelado-usuario");
     lastActivity=Date.now();
     setStatus("Transcribiendo en modo normal palabra a palabra… puede tardar unos minutos; no cierres la pestaña.",55);
     var opts={return_timestamps:"word",chunk_length_s:30,stride_length_s:5,
@@ -468,6 +550,7 @@ function transcribeMain(audio,model,language){
     return asr(audio,opts).catch(function(){
       opts.return_timestamps=true;return asr(audio,opts)});
   }).then(function(out){
+    if(state.cancelled)throw new Error("cancelado-usuario");
     done=true;clearInterval(beat);if(warned)showError("");
     return{text:out.text||"",chunks:out.chunks||[],device:"wasm"};
   }).catch(function(e){
@@ -1229,7 +1312,7 @@ function clipFileName(c,i,blob){
 }
 function exportClip(c,outEl,btn){
   if(state.exporting)return;
-  showError("");state.exporting=true;state.cancelExport=false;btn.disabled=true;
+  showError("");state.exporting=true;acquireWakeLock();state.cancelExport=false;btn.disabled=true;
   var idx=state.clips.indexOf(c);
   setStatus("Exportando tu clip en tiempo real ("+Math.round(c.end-c.start)+
     " s). Mantén esta pestaña abierta y visible…",null);
@@ -1255,7 +1338,7 @@ function exportClip(c,outEl,btn){
     setStatus("✅ Clip exportado. Ya puedes subirlo a TikTok, Reels o Shorts.",100);
   }).catch(function(e){
     showError("No pude descargar el clip: "+(e&&e.message||e)+"\nPrueba en Chrome, con la pestaña visible, y vuelve a pulsar «Descargar este clip».");
-  }).then(function(){state.exporting=false;btn.disabled=false});
+  }).then(function(){state.exporting=false;releaseWakeLock();btn.disabled=false;clearLeftTabWarning()});
 }
 function descriptionsTxt(){
   return state.clips.map(function(c,i){
@@ -1272,14 +1355,14 @@ function downloadBlob(blob,name){
 function downloadAll(){
   if(state.exporting||!state.clips.length)return;
   showError("");
-  state.exporting=true;state.cancelExport=false;
+  state.exporting=true;state.cancelExport=false;acquireWakeLock();
   var btn=$("dlAll"),cancelBtn=$("cancelAll"),prog=$("allProg");
   btn.disabled=true;cancelBtn.classList.remove("hide");
   cancelBtn.disabled=false;cancelBtn.textContent="✕ Cancelar";
   var total=state.clips.length,files=[];
   var zip=window.JSZip?new window.JSZip():null;
   function cleanup(){
-    state.exporting=false;btn.disabled=false;
+    state.exporting=false;releaseWakeLock();btn.disabled=false;clearLeftTabWarning();
     cancelBtn.classList.add("hide");
   }
   function finishLoose(){
@@ -1349,6 +1432,21 @@ $("cancelAll").addEventListener("click",function(){
   $("cancelAll").textContent="Cancelando…";
 });
 
+$("quality").addEventListener("change",function(){
+  var v=$("quality").value;
+  $("qualityHelp").textContent=
+    v==="small"?"Máxima descarga unos 250 MB y solo va bien en ordenador potente con gráfica compatible. En móvil o sin esa gráfica, al analizar bajará sola a Buena para no quedarse cargando.":
+    v==="tiny"?"Rápida descarga poco y va en móviles flojos, pero puede escribir peor. Si falla alguna palabra, prueba Buena.":
+    "Buena transcribe bien y no se queda cargando. Es la recomendada para casi todos los vídeos.";
+});
+$("cancelAnalysis").addEventListener("click",function(){
+  if(!state.analysing)return;
+  state.cancelled=true;
+  setStatus("Cancelando…",0);
+  if(state.cancelCurrent)state.cancelCurrent();
+  else if(state.asrWorker){try{state.asrWorker.terminate()}catch(e){}state.asrWorker=null;state.asrReady=false}
+});
+
 /* ---------- análisis principal ---------- */
 $("go").addEventListener("click",function(){
   if(!state.file||state.exporting)return;
@@ -1360,16 +1458,43 @@ $("go").addEventListener("click",function(){
     return;
   }
   showError("");$("go").disabled=true;
+  state.analysing=true;state.cancelled=false;
+  $("cancelAnalysis").classList.remove("hide");
+  acquireWakeLock();startElapsed();
   var MODELS={tiny:"onnx-community/whisper-tiny_timestamped",
     base:"onnx-community/whisper-base_timestamped",
     small:"onnx-community/whisper-small_timestamped"};
-  var model=MODELS[$("quality").value]||MODELS.base;
   var language=$("lang").value||null;
-  setStatus("Leyendo el audio de tu vídeo…",10);
-  extractAudio(state.file).then(function(audio){
+  var chosenQuality=$("quality").value;
+  setStatus("Comprobando qué calidad va bien en este dispositivo…",6);
+  /* Máxima (whisper-small) sin WebGPU real —o en móvil, aunque haya
+     adaptador débil— se queda cargando: bajar sola a Buena y avisar. */
+  (chosenQuality==="small"
+    ?(isMobileDevice()?Promise.resolve(false):hasWebGPUAdapter())
+    :Promise.resolve(true)
+  ).then(function(webgpuOk){
+    if(state.cancelled)throw new Error("cancelado-usuario");
+    if(chosenQuality==="small"&&!webgpuOk){
+      $("quality").value="base";
+      $("quality").dispatchEvent(new Event("change"));
+      var note=$("qualityNote");
+      note.textContent=isMobileDevice()
+        ?"ℹ️ La calidad máxima en este móvil tardaría demasiado; te lo hago en calidad buena, que ya transcribe bien."
+        :"ℹ️ La calidad máxima en este ordenador tardaría demasiado; te lo hago en calidad buena, que ya transcribe bien.";
+      note.style.display="block";
+      chosenQuality="base";
+    }else{
+      $("qualityNote").style.display="none";
+    }
+    var model=MODELS[chosenQuality]||MODELS.base;
+    setStatus("Leyendo el audio de tu vídeo…",10);
+    return extractAudio(state.file).then(function(audio){
+      if(state.cancelled)throw new Error("cancelado-usuario");
     setStatus("Preparando la transcripción…",14);
     return transcribeAll(audio,model,language);
+    });
   }).then(function(out){
+    if(state.cancelled)throw new Error("cancelado-usuario");
     state.words=normalizeWords(out.chunks);
     var pasted=$("lyrics").value.trim();
     state.usedLyrics=false;
@@ -1391,6 +1516,7 @@ $("go").addEventListener("click",function(){
     if(!state.clips.length)throw new Error("No encontré clips con esa duración. Prueba con clips más cortos.");
     return initFace();
   }).then(function(){
+    if(state.cancelled)throw new Error("cancelado-usuario");
     $("transcript").value=state.words.map(function(w){return w.w}).join(" ");
     $("results").classList.remove("hide");
     renderClips();
@@ -1401,9 +1527,19 @@ $("go").addEventListener("click",function(){
     setStatus("✅ ¡Listo! "+state.clips.length+" clips. Elige el que quieras y pulsa «Descargar este clip».",100);
     $("results").scrollIntoView({behavior:"smooth"});
   }).catch(function(e){
-    showError("Algo falló: "+(e&&e.message||e)+"\n\nQué puedes hacer: revisa tu conexión (la primera vez se descarga el modelo), prueba la calidad «Rápida», un vídeo más corto, o Chrome actualizado.");
-    setStatus("No se pudo completar. Mira el aviso de arriba 👆",0);
-  }).then(function(){$("go").disabled=false});
+    if(state.cancelled||(e&&e.message==="cancelado-usuario")){
+      showError("");
+      setStatus("Análisis cancelado. Puedes cambiar la calidad o el vídeo y volver a pulsar «Sacar mis clips», sin recargar la página.",0);
+    }else{
+      showError("Algo falló: "+(e&&e.message||e)+"\n\nQué puedes hacer: revisa tu conexión (la primera vez se descarga el modelo), prueba la calidad «Buena» o «Rápida», un vídeo más corto, o Chrome actualizado.");
+      setStatus("No se pudo completar. Mira el aviso de arriba 👆",0);
+    }
+  }).then(function(){
+    state.analysing=false;state.cancelled=false;state.cancelCurrent=null;clearLeftTabWarning();
+    $("cancelAnalysis").classList.add("hide");
+    stopElapsed();releaseWakeLock();
+    $("go").disabled=false;
+  });
 });
 
 $("vtype").addEventListener("change",function(){

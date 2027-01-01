@@ -116,11 +116,11 @@ footer{color:var(--mut);font-size:13.5px;text-align:center;margin-top:26px}
   </section>
 
   <section class="card hide" id="results">
-    <div class="step"><div class="num">3</div><div><h2>Tus clips</h2><p class="mut small">Pulsa «Descargar TODOS» y te los llevas en un ZIP listos para publicar. O toca «Ver» en uno para previsualizarlo y editar su frase, tiempos y subtítulos antes de exportarlo suelto.</p></div></div>
+    <div class="step"><div class="num">3</div><div><h2>Tus clips</h2><p class="mut small">Elige el clip que quieras y pulsa <b style="color:var(--txt)">«⬇ Descargar este clip»</b> en su tarjeta (o en la vista previa): se descarga suelto, solo ese, sin ZIP. Toca «Ver» para previsualizarlo y editar su frase, tiempos y subtítulos antes de descargarlo. El ZIP es solo si quieres llevarte todos juntos.</p></div></div>
     <p class="warn" id="clipNote" role="status"></p>
-    <div class="row" style="margin-top:16px;align-items:center">
-      <button class="primary" id="dlAll" style="width:auto;flex:1;min-width:240px">⬇ Descargar TODOS los clips (ZIP)</button>
-      <button class="ghost hide" id="cancelAll">✕ Cancelar</button>
+    <div class="row" style="margin-top:14px;align-items:center">
+      <button class="ghost mini" id="dlAll">¿Quieres todos juntos? Descargar todos en un ZIP</button>
+      <button class="ghost mini hide" id="cancelAll">✕ Cancelar</button>
     </div>
     <p class="small mut" id="allProg" role="status"></p>
     <div class="layout" style="margin-top:16px">
@@ -130,6 +130,8 @@ footer{color:var(--mut);font-size:13.5px;text-align:center;margin-top:26px}
           <button class="ghost mini" id="playBtn">▶ Ver clip</button>
           <button class="ghost mini" id="restartBtn">↺ Desde el principio</button>
         </div>
+        <p style="margin-top:12px"><button class="primary" id="dlSel">⬇ Descargar este clip</button></p>
+        <div class="row" id="previewOut" style="justify-content:center"></div>
         <p class="small mut" id="faceNote" style="text-align:center"></p>
         <div style="margin-top:14px">
           <label class="f">Estilo de subtítulos</label>
@@ -1075,8 +1077,8 @@ function renderClips(){
       '<p class="small mut frag" style="margin-top:8px"></p>'+
       '<div class="times"><label class="f">Inicio (seg)<input type="number" class="ini" step="0.5" min="0"></label>'+
       '<label class="f">Fin (seg)<input type="number" class="fin" step="0.5" min="0"></label></div>'+
+      '<div class="row"><button class="exp" style="background:var(--lime);color:#1a2405;flex:1;min-width:220px;font-size:17px">⬇ Descargar este clip</button></div>'+
       '<div class="row"><button class="ghost mini view">▶ Ver</button>'+
-      '<button class="mini exp" style="background:var(--lime);color:#1a2405">⬇ Exportar clip</button>'+
       '<button class="ghost mini copyd">Copiar descripción + hashtags</button></div>'+
       '<div class="row out"></div>';
     d.querySelector(".hook").value=c.hook;
@@ -1136,6 +1138,10 @@ function selectClip(i,play){
   state.sel=i;state.smooth=null;state.split=0;
   document.querySelectorAll(".clip").forEach(function(el,j){el.classList.toggle("sel",j===i)});
   var c=state.clips[i];if(!c)return;
+  var dlSel=$("dlSel");
+  if(dlSel)dlSel.textContent="⬇ Descargar este clip (Clip "+(i+1)+")";
+  var po=$("previewOut");
+  if(po&&!state.exporting)po.innerHTML="";
   renderCues(c);
   video.currentTime=c.start;
   if(play)playSelected();
@@ -1248,7 +1254,7 @@ function exportClip(c,outEl,btn){
     a.click();
     setStatus("✅ Clip exportado. Ya puedes subirlo a TikTok, Reels o Shorts.",100);
   }).catch(function(e){
-    showError("No pude exportar el clip: "+(e&&e.message||e)+"\nPrueba en Chrome, con la pestaña visible, y vuelve a pulsar Exportar.");
+    showError("No pude descargar el clip: "+(e&&e.message||e)+"\nPrueba en Chrome, con la pestaña visible, y vuelve a pulsar «Descargar este clip».");
   }).then(function(){state.exporting=false;btn.disabled=false});
 }
 function descriptionsTxt(){
@@ -1325,12 +1331,17 @@ function downloadAll(){
       if(state.cancelExport||(e&&e.message==="cancelado")){finish();return}
       cleanup();
       showError("No pude exportar el clip "+(i+1)+": "+(e&&e.message||e)+
-        "\nPrueba en Chrome, con la pestaña visible, y vuelve a pulsar «Descargar TODOS».");
+        "\nPrueba en Chrome, con la pestaña visible, y vuelve a intentarlo.");
       prog.textContent="";
     });
   }
   step(0);
 }
+$("dlSel").addEventListener("click",function(e){
+  var c=state.clips[state.sel];
+  if(!c||state.exporting)return;
+  exportClip(c,$("previewOut"),e.currentTarget);
+});
 $("dlAll").addEventListener("click",downloadAll);
 $("cancelAll").addEventListener("click",function(){
   state.cancelExport=true;
@@ -1387,7 +1398,7 @@ $("go").addEventListener("click",function(){
     var note=$("clipNote");
     note.textContent=state.clipNote||"";
     note.style.display=state.clipNote?"block":"none";
-    setStatus("✅ ¡Listo! "+state.clips.length+" clips. Elige uno, míralo y expórtalo.",100);
+    setStatus("✅ ¡Listo! "+state.clips.length+" clips. Elige el que quieras y pulsa «Descargar este clip».",100);
     $("results").scrollIntoView({behavior:"smooth"});
   }).catch(function(e){
     showError("Algo falló: "+(e&&e.message||e)+"\n\nQué puedes hacer: revisa tu conexión (la primera vez se descarga el modelo), prueba la calidad «Rápida», un vídeo más corto, o Chrome actualizado.");

@@ -191,7 +191,7 @@ var $=function(id){return document.getElementById(id)};
 var video=$("orig"),canvas=$("prev"),ctx=canvas.getContext("2d");
 var state={file:null,url:null,duration:0,words:[],captions:[],energy:[],clips:[],sel:-1,style:"amarillo",
   face:null,faces:[],split:0,detector:null,detectorTried:false,lastDetect:0,lastTs:0,prevFaces:[],
-  smooth:null,exporting:false,cancelExport:false,analysing:false,leftTabWhileWorking:false,cancelled:false,cancelCurrent:null,wakeLock:null,analysisStart:0,elapsedTimer:null,asrWorker:null,asrReady:false,audioCtx:null,audioDest:null,srcNode:null,playingClip:false};
+  smooth:null,exporting:false,cancelExport:false,analysing:false,leftTabWhileWorking:false,cancelled:false,cancelCurrent:null,wakeLock:null,analysisStart:0,elapsedTimer:null,asrWorker:null,asrReady:false,audioCtx:null,audioDest:null,srcNode:null,playingClip:false,frameToken:0,preparing:false};
 var STYLES={amarillo:{word:"#ffffff",active:"#ffe600",stroke:"#000000"},
   blanco:{word:"#ffffff",active:"#c6f542",stroke:"#000000"},
   rosa:{word:"#ffffff",active:"#ff5fa2",stroke:"#2a0a1a"},
@@ -326,6 +326,14 @@ function extractAudio(file){
           var sum=0,n=Math.min(8000,data.length-i);
           for(var j=0;j<n;j++)sum+=data[i+j]*data[i+j];
           state.energy.push(Math.sqrt(sum/Math.max(1,n)));
+        }
+        /* energía fina (0,1 s) para estimar cuándo empieza de verdad
+           la voz si Whisper da la primera palabra a 0 o sin tiempo */
+        state.energyFine=[];
+        for(var fi=0;fi<data.length;fi+=1600){
+          var fsum=0,fn=Math.min(1600,data.length-fi);
+          for(var fj=0;fj<fn;fj++)fsum+=data[fi+fj]*data[fi+fj];
+          state.energyFine.push(Math.sqrt(fsum/Math.max(1,fn)));
         }
         return data;
       });
@@ -566,22 +574,113 @@ function transcribeMain(audio,model,language){
     throw e;
   });
 }
+/* Primer instante con voz de verdad según la energía fina (0,1 s):
+   sirve para no pegar la primera palabra al segundo 0 cuando Whisper
+   la da con timestamp 0 o nulo pero en realidad suena después. */
+function voiceOnset(){
+  var e=state.energyFine||[];
+  if(!e.length)return null;
+  var max=0;e.forEach(function(v){if(v>max)max=v});
+  if(max<=0.001)return null;
+  var thr=max*0.20;
+  for(var i=0;i<e.length;i++){
+    if(e[i]>thr&&(i+1>=e.length||e[i+1]>thr*0.6))return i*0.1;
+  }
+  return null;
+}
 function normalizeWords(chunks){
   var words=[];
-  (chunks||[]).forEach(function(c){
+  (chunks||[]).forEach(function(c,ci){
     var t=(c.text||"").trim();if(!t)return;
-    var ts=c.timestamp||[0,0],a=ts[0]==null?0:ts[0],b=ts[1]==null?a+0.3:ts[1];
-    if(b<=a)b=a+0.25;
+    var ts=c.timestamp||[null,null];
+    var a=ts[0]==null?null:ts[0],b=ts[1]==null?null:ts[1];
+    if(a!=null&&b!=null&&b<=a)b=a+0.25;
     var parts=t.split(/\s+/);
-    if(parts.length===1){words.push({w:parts[0],start:a,end:b});return}
-    var total=parts.reduce(function(s,p){return s+p.length+1},0),cur=a;
-    parts.forEach(function(p){
-      var d=(b-a)*(p.length+1)/total;
-      words.push({w:p,start:cur,end:cur+d});cur+=d;
-    });
+    if(a!=null&&b!=null){
+      var total=parts.reduce(function(s,p){return s+p.length+1},0),cur=a;
+      parts.forEach(function(p){
+        var d=(b-a)*(p.length+1)/total;
+        words.push({w:p,start:cur,end:cur+d,chunk:ci});cur+=d;
+      });
+    }else{
+      /* sin tiempos fiables: se estiman abajo, no se pegan al 0 */
+      parts.forEach(function(p,pi){
+        words.push({w:p,start:pi===0?a:null,
+          end:pi===parts.length-1?b:null,chunk:ci,estimated:true});
+      });
+    }
+  });
+  words=words.filter(function(w){return w.w});
+  var onset=voiceOnset();
+  /* Primera palabra a 0/nula pero la voz empieza después: moverla al
+     inicio real de la voz (sin pasar de la siguiente palabra válida). */
+  if(words.length&&onset!=null&&onset>0.35){
+    var first=words[0];
+    if(first.start==null||first.start<onset-0.25){
+      var nextValid=null;
+      for(var nv=1;nv<words.length;nv++)
+        if(words[nv].start!=null&&words[nv].start>onset){nextValid=words[nv].start;break}
+      var newStart=Math.max(0,onset-0.05);
+      if(nextValid!=null)newStart=Math.min(newStart,Math.max(0,nextValid-0.25));
+      /* palabras de ese primer tramo (frase entera a 0): remapearlas
+         todas al hueco real [inicio de voz, fin del tramo] */
+      var chunkWords=words.filter(function(w){return w.chunk===first.chunk});
+      var chunkEnd=chunkWords.length?chunkWords[chunkWords.length-1].end:null;
+      if(chunkWords.length>1&&chunkEnd!=null&&chunkEnd>newStart+0.3){
+        var oldStart=first.start||0,oldSpan=Math.max(0.1,chunkEnd-oldStart);
+        chunkWords.forEach(function(w){
+          if(w.start!=null)w.start=newStart+(w.start-oldStart)/oldSpan*(chunkEnd-newStart);
+          if(w.end!=null)w.end=newStart+(w.end-oldStart)/oldSpan*(chunkEnd-newStart);
+          w.estimated=true;
+        });
+        if(chunkWords[0].start==null)chunkWords[0].start=newStart;
+      }else if(first.end!=null&&first.end>newStart+0.12)first.start=newStart;
+      else{first.start=newStart;first.end=null}
+      first.estimated=true;
+    }
+  }
+  /* Rellenar tiempos que faltan interpolando entre vecinos válidos */
+  for(var i=0;i<words.length;i++){
+    var w=words[i];
+    if(w.start!=null&&w.end!=null)continue;
+    var prevEnd=0;
+    for(var p=i-1;p>=0;p--)if(words[p].end!=null){prevEnd=words[p].end;break}
+    var nextStart=null;
+    for(var q=i+1;q<words.length;q++)
+      if(words[q].start!=null){nextStart=words[q].start;break}
+    if(w.start==null&&w.end!=null){
+      w.start=Math.max(prevEnd,w.end-0.35);
+      if(w.start>=w.end)w.start=Math.max(0,w.end-0.15);
+    }else if(w.start!=null&&w.end==null){
+      w.end=nextStart!=null?Math.max(w.start+0.15,Math.min(nextStart,w.start+0.6))
+        :w.start+0.4;
+    }else{
+      var lo=Math.max(prevEnd,i===0&&onset!=null?Math.max(0,onset-0.05):0);
+      var hi=nextStart!=null?nextStart:lo+0.4;
+      /* repartir el hueco entre las palabras seguidas sin tiempo */
+      var run=1;
+      while(i+run<words.length&&words[i+run].start==null&&words[i+run].end==null)run++;
+      var span=Math.max(0.15*run,hi-lo);
+      for(var r=0;r<run;r++){
+        words[i+r].start=lo+span*r/run;
+        words[i+r].end=lo+span*(r+1)/run;
+      }
+      i+=run-1;
+    }
+  }
+  /* Ninguna palabra dura eternamente: si Whisper estira la primera
+     (o cualquiera) sobre el silencio, el subtítulo se quedaba fijo
+     los primeros segundos. Tope y sin pisar la siguiente. */
+  words.forEach(function(w,i){
+    if(w.end<=w.start)w.end=w.start+0.2;
+    if(w.end-w.start>1.4)w.end=w.start+1.4;
+    var nxt=words[i+1];
+    if(nxt&&w.end>nxt.start+0.05&&nxt.start>w.start)
+      w.end=Math.max(w.start+0.12,nxt.start);
+    delete w.chunk;delete w.estimated;
   });
   words.sort(function(x,y){return x.start-y.start});
-  return words.filter(function(w){return w.w});
+  return words;
 }
 function groupCaptions(words){
   var caps=[],cur=[];
@@ -782,10 +881,24 @@ function pickClips(words){
     start=clamp(start,0,Math.max(0,durTotal-1));
     end=clamp(end,start+1,durTotal);
     if(end-start<Math.min(effMin,durTotal)*0.82)return;
-    var key=Math.round(start*2)+"-"+Math.round(end*2);
-    if(seen[key])return;seen[key]=1;
     var inside=words.filter(function(w){return w.end>start&&w.start<end});
     if(inside.length<3&&durTotal>15)return;
+    /* Inicio efectivo: un pelín ANTES de la primera palabra que se oye,
+       para que el clip no nazca a mitad de palabra/frase ni con el
+       primer subtítulo cortado. Sin pisar la palabra anterior. */
+    if(inside.length){
+      var first=inside[0],desired=first.start-0.15;
+      if(start>desired){
+        var prev=null;
+        for(var wi=words.indexOf(first)-1;wi>=0;wi--)
+          if(words[wi].end<=first.start+0.01){prev=words[wi];break}
+        var floor=prev?Math.min(prev.end,first.start):0;
+        start=clamp(Math.max(desired,floor),0,first.start);
+        inside=words.filter(function(w){return w.end>start&&w.start<end});
+      }
+    }
+    var key=Math.round(start*2)+"-"+Math.round(end*2);
+    if(seen[key])return;seen[key]=1;
     var text=inside.map(function(w){return w.w}).join(" ");
     cands.push({start:start,end:end,text:text,penalty:penalty||0,
       phrases:sentencesOf(inside),
@@ -931,6 +1044,26 @@ function pickClips(words){
     state.clipNote="ℹ️ Como pediste "+want+" clips en un vídeo de "+fmt(durTotal)+
       ", los hice más cortos (unos "+Math.round(targetLen)+
       " s) para que salgan todos con inicios distintos.";
+  /* Alineación final del inicio: cada clip nace 0,15 s antes de la
+     primera palabra que se oye en él (ni a mitad de palabra, ni con
+     segundos de silencio/frase anterior delante). Si el inicio se
+     mueve hacia adelante, el fin se mueve igual para conservar la
+     duración, sin salir del vídeo. */
+  chosen.forEach(function(c){
+    var first=null,firstIdx=-1;
+    for(var wi=0;wi<words.length;wi++)
+      if(words[wi].end>c.start&&words[wi].start<c.end){first=words[wi];firstIdx=wi;break}
+    if(!first)return;
+    var prev=firstIdx>0?words[firstIdx-1]:null;
+    var floor=prev?Math.min(prev.end,first.start):0;
+    var target=clamp(Math.max(first.start-0.15,floor),0,first.start);
+    var delta=target-c.start;
+    if(Math.abs(delta)>0.03){
+      c.start=target;
+      if(delta>0)c.end=Math.min(durTotal,c.end+delta);
+      if(c.end-c.start<2)c.end=Math.min(durTotal,c.start+Math.min(effMin,durTotal));
+    }
+  });
   chosen.forEach(function(c){
     var best=c.phrases[0],bs=-1;
     c.phrases.forEach(function(ph){var h=hookScore(ph.text);if(h>bs){bs=h;best=ph}});
@@ -951,11 +1084,11 @@ function pickClips(words){
 }
 
 /* ---------- cara (MediaPipe) ---------- */
-function initFace(){
+function initFace(quiet){
   if(state.detector||state.detectorTried)return Promise.resolve();
   state.detectorTried=true;
   if(!$("tFace").checked)return Promise.resolve();
-  setStatus("Preparando el seguimiento de cara…",86);
+  if(!quiet)setStatus("Preparando el seguimiento de cara…",86);
   return import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs")
   .then(function(vision){
     return vision.FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm")
@@ -975,14 +1108,35 @@ function initFace(){
     $("faceNote").textContent="Sin seguimiento de cara en este navegador: encuadre centrado (puedes moverlo con los controles).";
   });
 }
-function detectFaces(now){
-  if(!state.detector||!$("tFace").checked||video.readyState<2||video.paused&&state.faces.length)return;
-  if(now-state.lastDetect<180)return;
+function detectFaces(now){runFaceDetection(now,false)}
+/* Detección forzada sobre el fotograma actual (vídeo pausado en el
+   inicio del clip): fija el encuadre directamente en la cara, sin
+   suavizado desde el centro, para que el clip nazca ya encuadrado
+   y no salte a los pocos segundos cuando el detector «calienta». */
+function forceDetectFace(){
+  if(!$("tFace").checked||video.readyState<2||!video.videoWidth)return false;
+  if(!state.detector)return false;
+  var found=runFaceDetection(performance.now(),true);
+  if(found&&state.face){
+    state.smooth={x:state.face.cx,y:state.face.cy};
+    var big=state.faces.filter(function(f){return f.w>0.11});
+    state.split=(big.length>=2&&Math.abs(big[0].cx-big[1].cx)>0.25)?14:0;
+  }else if(!state.smooth){
+    state.smooth={x:0.5,y:0.42};
+  }
+  return found;
+}
+function runFaceDetection(now,force){
+  if(!state.detector||!$("tFace").checked||video.readyState<2)return false;
+  if(!force){
+    if(video.paused&&state.faces.length)return false;
+    if(now-state.lastDetect<(state.exporting?300:180))return false;
+  }
   state.lastDetect=now;
   var ts=Math.max(state.lastTs+1,Math.round(now));state.lastTs=ts;
   var res;
-  try{res=state.detector.detectForVideo(video,ts)}catch(e){return}
-  var vw=video.videoWidth,vh=video.videoHeight;if(!vw)return;
+  try{res=state.detector.detectForVideo(video,ts)}catch(e){return false}
+  var vw=video.videoWidth,vh=video.videoHeight;if(!vw)return false;
   var faces=(res.detections||[]).map(function(d){
     var b=d.boundingBox;
     var cx=(b.originX+b.width/2)/vw,cy=(b.originY+b.height/2)/vh;
@@ -998,7 +1152,7 @@ function detectFaces(now){
   }).filter(function(f){return f.w>0.04});
   state.prevFaces=faces;
   state.faces=faces;
-  if(!faces.length){state.split=Math.max(0,state.split-1);return}
+  if(!faces.length){state.split=Math.max(0,state.split-1);return false}
   var prev=state.face;
   faces.forEach(function(f){
     f.rank=f.area*3+f.move*0.06+(prev&&Math.abs(f.cx-prev.cx)<0.12?0.02:0);
@@ -1008,6 +1162,7 @@ function detectFaces(now){
   var big=faces.filter(function(f){return f.w>0.11});
   if(big.length>=2&&Math.abs(big[0].cx-big[1].cx)>0.25)state.split=Math.min(14,state.split+1);
   else state.split=Math.max(0,state.split-2);
+  return true;
 }
 
 /* ---------- dibujo 9:16 ---------- */
@@ -1048,9 +1203,18 @@ function draw(){
   var zoom=+$("rZoom").value/100,offX=+$("rX").value/100;
   var follow=$("tFace").checked&&state.face;
   var tx=follow?state.face.cx:0.5,ty=follow?state.face.cy:0.42;
-  if(!state.smooth||Math.abs(tx-state.smooth.x)>0.35||Math.abs(ty-state.smooth.y)>0.35)
-    state.smooth={x:tx,y:ty};
-  else{state.smooth.x+=(tx-state.smooth.x)*0.09;state.smooth.y+=(ty-state.smooth.y)*0.09}
+  if(!state.smooth)state.smooth={x:tx,y:ty};
+  else{
+    var jump=Math.abs(tx-state.smooth.x)>0.35||Math.abs(ty-state.smooth.y)>0.35;
+    /* Durante la grabación/previsualización nunca saltar de golpe:
+       deslizar rápido pero continuo. El salto seco solo fuera de clip. */
+    if(jump&&!state.exporting&&!state.playingClip)state.smooth={x:tx,y:ty};
+    else{
+      var k=jump?0.25:0.09;
+      state.smooth.x+=(tx-state.smooth.x)*k;
+      state.smooth.y+=(ty-state.smooth.y)*k;
+    }
+  }
   var split=follow&&state.split>8&&state.faces.length>=2;
   if(split){
     var two=state.faces.slice(0,2).sort(function(a,b){return a.cx-b.cx});
@@ -1079,18 +1243,30 @@ function draw(){
     ctx.fillStyle="#ffffff";ctx.textAlign="center";ctx.textBaseline="middle";
     lines.forEach(function(l,i){ctx.fillText(l,W/2,44*scale+15*scale+lh*(i+0.5))});
   }
-  /* subtítulos karaoke */
+  /* subtítulos karaoke: desde el segundo 0 del clip, solo palabras
+     del propio clip. Si el clip empieza a mitad de caption, se
+     recorta a las palabras con end > c.start: nada de frase anterior
+     ni de palabras ya pasadas, y ninguna marcada activa si ya
+     terminó antes de que empezara el clip. */
   if($("tSubs").checked&&state.captions.length){
-    var cap=null;
+    var clipStart=clip?clip.start:-Infinity;
+    var cap=null,capWords=[];
     for(var i=0;i<state.captions.length;i++){
       var c=state.captions[i];
-      if(t>=c.start-0.05&&t<=c.end+0.12){cap=c;break}
-      if(c.start>t)break;
+      if(c.end<=clipStart+0.01)continue; /* caption entera antes del clip */
+      if(t>=c.start-0.03&&t<=c.end+0.10){
+        capWords=c.words.filter(function(w){return w.end>clipStart+0.01});
+        if(capWords.length){cap=c;break}
+      }
+      if(c.start>t+0.03)break;
     }
-    if(cap&&cap.words.length){
+    if(cap&&capWords.length){
       var st=STYLES[state.style];
       var base=+$("rSize").value*scale;
-      var words=cap.words.map(function(w){return w.w.toUpperCase()});
+      var words=capWords.map(function(w){return w.w.toUpperCase()});
+      function isActive(w){
+        return w.end>clipStart+0.01&&t>=w.start-0.03&&t<=w.end+0.03;
+      }
       /* partir en líneas por ancho */
       ctx.font="900 "+base+"px system-ui";
       var lines2=[[]],lw=0;
@@ -1105,14 +1281,14 @@ function draw(){
       ctx.textBaseline="middle";
       lines2.forEach(function(lineIdx,li){
         var widths=lineIdx.map(function(idx){
-          var active=t>=cap.words[idx].start&&t<=cap.words[idx].end+0.05;
+          var active=isActive(capWords[idx]);
           ctx.font="900 "+(base*(active?1.14:1))+"px system-ui";
           return ctx.measureText(words[idx]).width;
         });
         var gap=base*0.32,total=widths.reduce(function(a,b){return a+b},0)+gap*(lineIdx.length-1);
         var x=(W-total)/2,y=startY+lineH*(li+0.5);
         lineIdx.forEach(function(idx,wi){
-          var active=t>=cap.words[idx].start&&t<=cap.words[idx].end+0.05;
+          var active=isActive(capWords[idx]);
           var fsize=base*(active?1.14:1);
           ctx.font="900 "+fsize+"px system-ui";
           ctx.textAlign="left";
@@ -1135,9 +1311,17 @@ function draw(){
 var loopOn=false;
 function drawLoop(){
   if(loopOn)return;loopOn=true;
+  var lastDraw=0;
   function frame(now){
-    detectFaces(now||performance.now());
-    draw();
+    now=now||performance.now();
+    detectFaces(now);
+    /* Al exportar, dibujar a 30 fps (lo que captura el grabador):
+       a 60 fps en móviles flojos la codificación se satura, el vídeo
+       grabado se estira y el subtítulo se desfasa de la voz. */
+    if(!state.exporting||now-lastDraw>=30){
+      lastDraw=now;
+      draw();
+    }
     var clip=state.clips[state.sel];
     if(clip&&state.playingClip&&!video.paused&&video.currentTime>=clip.end){
       video.pause();state.playingClip=false;$("playBtn").textContent="▶ Ver clip";
@@ -1186,7 +1370,8 @@ function renderClips(){
       c.desc=c.hook+"\n\n"+(c.desc.split("\n\n")[1]||"#clips #viral #parati");
       copyText(c.desc,e.target)});
     d.querySelector(".exp").addEventListener("click",function(e){
-      selectClip(i,false);exportClip(c,d.querySelector(".out"),e.target)});
+      if(state.exporting)return;
+      selectClip(i,false,true);exportClip(c,d.querySelector(".out"),e.target)});
     list.appendChild(d);
   });
 }
@@ -1225,8 +1410,8 @@ function renderCues(clip){
     row.appendChild(lab);row.appendChild(inp);box.appendChild(row);
   });
 }
-function selectClip(i,play){
-  state.sel=i;state.smooth=null;state.split=0;
+function selectClip(i,play,skipPrepare){
+  state.sel=i;state.smooth=null;state.split=0;state.frameToken++;
   document.querySelectorAll(".clip").forEach(function(el,j){el.classList.toggle("sel",j===i)});
   var c=state.clips[i];if(!c)return;
   var dlSel=$("dlSel");
@@ -1234,29 +1419,59 @@ function selectClip(i,play){
   var po=$("previewOut");
   if(po&&!state.exporting)po.innerHTML="";
   renderCues(c);
-  video.currentTime=c.start;
-  if(play)playSelected();
+  if(play){playSelected(true);return}
+  /* Vista previa quieta ya encuadrada en el primer fotograma (si no
+     se está exportando: la exportación prepara lo suyo). */
+  if(!state.exporting&&!skipPrepare){
+    var token=state.frameToken;
+    prepareAtClipStart(c).then(function(){
+      if(token===state.frameToken&&!state.exporting)draw();
+    }).catch(function(){});
+  }
 }
-function playSelected(){
-  var c=state.clips[state.sel];if(!c)return;
-  if(video.currentTime<c.start||video.currentTime>=c.end-0.1)video.currentTime=c.start;
-  state.playingClip=true;
-  if(state.audioCtx&&state.audioCtx.state==="suspended")state.audioCtx.resume();
-  video.play().then(function(){$("playBtn").textContent="⏸ Pausar"}).catch(function(){});
+function playSelected(fromStart){
+  var c=state.clips[state.sel];if(!c||state.preparing)return;
+  var atStart=fromStart||video.currentTime<c.start+0.05||
+    video.currentTime>=c.end-0.1;
+  if(!atStart){
+    /* reanudar a mitad de clip: sin seek ni salto de encuadre */
+    state.playingClip=true;
+    if(state.audioCtx&&state.audioCtx.state==="suspended")state.audioCtx.resume();
+    video.play().then(function(){$("playBtn").textContent="⏸ Pausar"}).catch(function(){});
+    return;
+  }
+  /* Nacer encuadrado y con el subtítulo correcto: fotograma del
+     inicio listo y cara detectada ANTES de dar al play. */
+  state.preparing=true;
+  var token=++state.frameToken;
+  prepareAtClipStart(c).then(function(){
+    state.preparing=false;
+    if(token!==state.frameToken||state.exporting)return;
+    draw();
+    state.playingClip=true;
+    if(state.audioCtx&&state.audioCtx.state==="suspended")state.audioCtx.resume();
+    return video.play();
+  }).then(function(){
+    if(state.playingClip)$("playBtn").textContent="⏸ Pausar";
+  }).catch(function(){
+    state.preparing=false;state.playingClip=false;
+    $("playBtn").textContent="▶ Ver clip";
+  });
 }
 $("playBtn").addEventListener("click",function(){
   if(!video.paused){video.pause();state.playingClip=false;$("playBtn").textContent="▶ Ver clip"}
   else playSelected();
 });
 $("restartBtn").addEventListener("click",function(){
-  var c=state.clips[state.sel];if(!c)return;
-  video.currentTime=c.start;playSelected();
+  if(!state.clips[state.sel])return;
+  playSelected(true);
 });
 video.addEventListener("pause",function(){if(!state.exporting)$("playBtn").textContent="▶ Ver clip"});
 
 /* ---------- exportar ---------- */
 function ensureAudioGraph(){
   var AC=window.AudioContext||window.webkitAudioContext;
+  if(!AC)return Promise.reject(new Error("Este navegador no soporta Web Audio. Usa Chrome actualizado."));
   if(!state.audioCtx){
     state.audioCtx=new AC();
     state.srcNode=state.audioCtx.createMediaElementSource(video);
@@ -1264,55 +1479,175 @@ function ensureAudioGraph(){
     state.srcNode.connect(state.audioCtx.destination);
     state.srcNode.connect(state.audioDest);
   }
-  return state.audioCtx.resume();
-}
-function seekTo(t){
-  return new Promise(function(res){
-    if(Math.abs(video.currentTime-t)<0.05){res();return}
-    var to=setTimeout(res,2500);
-    video.addEventListener("seeked",function h(){clearTimeout(to);video.removeEventListener("seeked",h);res()});
-    video.currentTime=t;
+  /* El audio tiene que estar DESPIERTO y conectado antes de grabar:
+     si no, el primer segundo del clip salía mudo. */
+  return state.audioCtx.resume().then(function(){
+    if(state.audioCtx.state!=="running")
+      throw new Error("El navegador no dejó activar el audio. Toca otra vez «Descargar este clip».");
   });
+}
+/* Seek de verdad: NO se resuelve por timeout como si hubiera
+   llegado (eso grababa fotogramas negros o del momento anterior).
+   Si el primer seek no aterriza, se reintenta una vez; solo se
+   resuelve con el evento seeked o con currentTime en el destino. */
+function seekTo(t){
+  return new Promise(function(resolve,reject){
+    var attempts=0,done=false;
+    function arrived(){
+      return !video.seeking&&video.readyState>=2&&
+        Math.abs(video.currentTime-t)<0.08;
+    }
+    function cleanup(){
+      video.removeEventListener("seeked",onSeeked);
+      clearInterval(poll);clearTimeout(timer);
+    }
+    function finish(ok){
+      if(done)return;done=true;cleanup();
+      if(ok)resolve();
+      else reject(new Error("El vídeo no llegó al inicio del clip. "+
+        "Vuelve a pulsar «Descargar este clip» o prueba en Chrome."));
+    }
+    function onSeeked(){if(arrived()||Math.abs(video.currentTime-t)<0.25)finish(true)}
+    function trySeek(){
+      attempts++;
+      try{video.currentTime=t}catch(e){finish(false);return}
+      clearTimeout(timer);
+      timer=setTimeout(function(){
+        if(done)return;
+        if(arrived())finish(true);
+        else if(attempts<2)trySeek(); /* un reintento */
+        else if(Math.abs(video.currentTime-t)<0.25&&video.readyState>=2)finish(true);
+        else finish(false);
+      },2500);
+    }
+    var poll=setInterval(function(){if(arrived())finish(true)},60);
+    var timer=null;
+    video.addEventListener("seeked",onSeeked);
+    if(arrived()){finish(true);return}
+    trySeek();
+  });
+}
+/* Espera a que el fotograma del instante actual esté decodificado y
+   pintado: requestVideoFrameCallback si existe, doble rAF como
+   apoyo y timeout de seguridad (en pausa puede no llegar frame nuevo). */
+function waitPaintedFrame(){
+  return new Promise(function(resolve){
+    var done=false;
+    function finish(){if(!done){done=true;resolve()}}
+    if(video.requestVideoFrameCallback){
+      try{video.requestVideoFrameCallback(function(){finish()})}catch(e){}
+    }
+    requestAnimationFrame(function(){requestAnimationFrame(finish)});
+    setTimeout(finish,900);
+  });
+}
+/* Deja el vídeo pausado exactamente en el inicio del clip, con ese
+   fotograma pintado, la cara detectada y el encuadre fijado en ella
+   y el subtítulo de ese instante dibujado. Así el clip (grabado o
+   previsualizado) nace bien desde el segundo 0. */
+function prepareAtClipStart(c){
+  video.pause();
+  state.playingClip=false;
+  $("playBtn").textContent="▶ Ver clip";
+  return seekTo(c.start).then(waitPaintedFrame).then(function(){
+    var needFace=$("tFace").checked&&!state.detector&&!state.detectorTried;
+    return needFace?initFace(true):null;
+  }).then(function(){
+    forceDetectFace();
+    draw();
+    return waitPaintedFrame();
+  }).then(function(){draw()});
 }
 function exportBlob(c,onProgress){
   if(!canvas.captureStream||!window.MediaRecorder)
     return Promise.reject(new Error("Este navegador no permite exportar el clip grabando la pantalla vertical. Abre esta página en Chrome (Android u ordenador) y vuelve a intentarlo."));
+  state.frameToken++; /* invalida preparaciones de vista previa pendientes */
   var res=+$("res").value;
-  canvas.width=res;canvas.height=res*16/9;
+  /* Cambiar el tamaño borra el canvas: redibujar enseguida y, tras
+     preparar el inicio, otra vez antes de crear el captureStream,
+     para que el primer fotograma grabado sea el del clip y no negro. */
+  if(canvas.width!==res||canvas.height!==Math.round(res*16/9)){
+    canvas.width=res;canvas.height=res*16/9;
+  }
+  draw();
+  var prevMuted=video.muted,prevVolume=video.volume,prevRate=video.playbackRate;
+  var prevVis=null;
+  function restoreVideo(){
+    video.muted=prevMuted;video.volume=prevVolume;video.playbackRate=prevRate;
+    if(prevVis!==null)video.style.visibility=prevVis;
+  }
+  /* 1) audio despierto y conectado; 2) fotograma inicial listo,
+     cara fijada y subtítulo dibujado; 3) recién entonces grabar. */
   return ensureAudioGraph().then(function(){
-    return seekTo(c.start);
+    video.muted=false;video.volume=1;video.playbackRate=1;
+    return prepareAtClipStart(c);
   }).then(function(){
+    draw();
+    /* Ocultar el vídeo original mientras se graba (se sigue viendo
+       la vista previa vertical): menos composición, menos desfase
+       en móviles flojos. El audio y los fotogramas no se afectan. */
+    prevVis=video.style.visibility;
+    video.style.visibility="hidden";
     var stream=canvas.captureStream(30);
-    if(state.audioDest)state.audioDest.stream.getAudioTracks().forEach(function(tr){stream.addTrack(tr)});
+    if(state.audioDest)state.audioDest.stream.getAudioTracks().forEach(function(tr){
+      tr.enabled=true;stream.addTrack(tr)});
     var mimes=["video/mp4;codecs=avc1.640028,mp4a.40.2","video/mp4",
       "video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm"];
     var mime="";
     for(var i=0;i<mimes.length;i++)if(MediaRecorder.isTypeSupported(mimes[i])){mime=mimes[i];break}
     var rec=new MediaRecorder(stream,{mimeType:mime||undefined,
-      videoBitsPerSecond:res>=1080?14000000:8000000,audioBitsPerSecond:160000});
-    var chunks=[],dur=c.end-c.start,cancelled=false;
+      videoBitsPerSecond:res>=1080?10000000:5000000,audioBitsPerSecond:160000});
+    var chunks=[],dur=c.end-c.start,cancelled=false,settled=false;
     rec.ondataavailable=function(e){if(e.data.size)chunks.push(e.data)};
     return new Promise(function(resolve,reject){
+      var iv=null;
+      function stopRec(){
+        if(iv){clearInterval(iv);iv=null}
+        video.pause();
+        if(rec.state!=="inactive")try{rec.stop()}catch(e){}
+      }
       rec.onstop=function(){
+        if(settled)return;settled=true;
+        restoreVideo();
         if(cancelled)reject(new Error("cancelado"));
+        else if(!chunks.length)
+          reject(new Error("La grabación salió vacía. Vuelve a pulsar «Descargar este clip» con la pestaña visible."));
         else resolve(new Blob(chunks,{type:mime||"video/webm"}));
       };
-      video.play().then(function(){
-        rec.start(250);
-        var iv=setInterval(function(){
-          var pr=clamp((video.currentTime-c.start)/dur,0,1);
-          if(onProgress)onProgress(pr);
-          if(state.cancelExport){
-            cancelled=true;clearInterval(iv);video.pause();
-            if(rec.state!=="inactive")rec.stop();
-          }else if(video.currentTime>=c.end-0.05||video.ended){
-            clearInterval(iv);video.pause();
-            setTimeout(function(){if(rec.state!=="inactive")rec.stop()},120);
-          }
-        },150);
-      }).catch(reject);
+      rec.onerror=function(e){
+        if(settled)return;settled=true;
+        if(iv)clearInterval(iv);
+        video.pause();restoreVideo();
+        reject(new Error("La grabación falló"+(e&&e.error&&e.error.message?": "+e.error.message:"")+
+          ". Prueba en Chrome con la pestaña visible."));
+      };
+      iv=setInterval(function(){
+        var pr=clamp((video.currentTime-c.start)/dur,0,1);
+        if(onProgress)onProgress(pr);
+        if(state.cancelExport){
+          cancelled=true;stopRec();
+        }else if(video.currentTime>=c.end-0.05||video.ended){
+          if(iv){clearInterval(iv);iv=null}
+          video.pause();
+          setTimeout(function(){if(rec.state!=="inactive")try{rec.stop()}catch(e){}},120);
+        }
+      },100);
+      /* ORDEN CLAVE: primero arranca el grabador y acto seguido el
+         vídeo, en el mismo instante. Antes era play().then(rec.start)
+         y se perdían los primeros fotogramas/audio, con el subtítulo
+         y la voz naciendo desfasados. Si play() falla, se para el
+         grabador y se rechaza limpio, sin archivo a medias. */
+      try{rec.start(250)}catch(e){
+        if(iv)clearInterval(iv);restoreVideo();reject(e);return;
+      }
+      var playPromise;
+      try{playPromise=video.play()}catch(e){playPromise=Promise.reject(e)}
+      Promise.resolve(playPromise).catch(function(e){
+        cancelled=true;stopRec();
+        if(!settled){settled=true;restoreVideo();reject(e)}
+      });
     });
-  });
+  }).catch(function(e){restoreVideo();throw e});
 }
 function clipFileName(c,i,blob){
   var ext=blob&&blob.type.indexOf("mp4")>-1?"mp4":"webm";

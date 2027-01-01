@@ -269,15 +269,18 @@ function refreshBusyButtons(){
    cambian, avisar de que hay que volver a pulsar, sin dejar el
    «✅ ¡Listo!» como si ya estuvieran aplicados. */
 function settingsSnapshot(){
-  return{nclips:$("nclips").value,dur:$("dur").value,quality:$("quality").value};
+  return{nclips:$("nclips").value,dur:$("dur").value,quality:$("quality").value,
+    vtype:$("vtype").value,lang:$("lang").value,lyrics:$("lyrics").value.trim()};
 }
 function checkSettingsChanged(){
   var note=$("settingsNote");
-  if(!state.clips.length||!state.generatedSettings||state.analysing){
-    note.style.display="none";return;
+  if(!state.clips.length||!state.generatedSettings||state.analysing||state.exporting){
+    if(!state.exporting)note.style.display="none";
+    return;
   }
   var now=settingsSnapshot(),g=state.generatedSettings;
-  if(now.nclips!==g.nclips||now.dur!==g.dur||now.quality!==g.quality){
+  if(now.nclips!==g.nclips||now.dur!==g.dur||now.quality!==g.quality||
+     now.vtype!==g.vtype||now.lang!==g.lang||now.lyrics!==g.lyrics){
     note.textContent="⚠️ Has cambiado los ajustes: pulsa «Sacar mis clips» para aplicarlos. "+
       "Los clips de abajo todavía son los de antes del cambio.";
     note.style.display="block";
@@ -2070,9 +2073,10 @@ $("quality").addEventListener("change",function(){
     "Buena transcribe bien y no se queda cargando. Es la recomendada para casi todos los vídeos.";
   checkSettingsChanged();
 });
-["nclips","dur"].forEach(function(id){
+["nclips","dur","lang","vtype"].forEach(function(id){
   $(id).addEventListener("change",checkSettingsChanged);
 });
+$("lyrics").addEventListener("input",checkSettingsChanged);
 $("cancelAnalysis").addEventListener("click",function(){
   if(!state.analysing)return;
   state.cancelled=true;
@@ -2123,15 +2127,25 @@ $("go").addEventListener("click",function(){
       $("qualityNote").style.display="none";
     }
     var model=MODELS[chosenQuality]||MODELS.base;
+    var cache=state.asrCache;
+    if(cache&&cache.file===state.file&&cache.model===model&&
+       cache.language===language&&Array.isArray(cache.rawWords)){
+      setStatus("Reutilizando la transcripción guardada…",70);
+      return{cachedWords:cache.rawWords};
+    }
     setStatus("Leyendo el audio de tu vídeo…",10);
     return extractAudio(state.file).then(function(audio){
       if(state.cancelled)throw new Error("cancelado-usuario");
     setStatus("Preparando la transcripción…",14);
     return transcribeAll(audio,model,language);
+    }).then(function(out){
+      var raw=normalizeWords(out.chunks);
+      state.asrCache={file:state.file,model:model,language:language,rawWords:raw};
+      return{cachedWords:raw};
     });
   }).then(function(out){
     if(state.cancelled)throw new Error("cancelado-usuario");
-    state.words=normalizeWords(out.chunks);
+    state.words=out.cachedWords.map(function(w){return{w:w.w,start:w.start,end:w.end}});
     var pasted=$("lyrics").value.trim();
     state.usedLyrics=false;
     if(state.words.length<5&&!pasted)
@@ -2223,7 +2237,12 @@ $("res").addEventListener("change",function(){
   var r=+$("res").value;canvas.width=r;canvas.height=r*16/9;draw();
 });
 $("tFace").addEventListener("change",function(){
-  if($("tFace").checked&&!state.detector){state.detectorTried=false;initFace()}
+  if($("tFace").checked&&!state.detector){
+    state.detectorTried=false;
+    initFace(true).then(function(){
+      if(!state.exporting&&state.clips.length){forceDetectFace();draw()}
+    });
+  }
   setFaceNote();
 });
 $("copyTr").addEventListener("click",function(e){

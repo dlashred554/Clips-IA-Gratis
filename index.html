@@ -202,7 +202,7 @@ footer{color:var(--mut);font-size:13.5px;text-align:center;margin-top:26px}
     <p class="small mut" id="allProg" role="status"></p>
     <div class="layout" style="margin-top:16px">
       <div>
-        <div class="phone"><canvas id="prev" width="720" height="1280"></canvas></div>
+        <div class="phone"><canvas id="prev" width="540" height="960"></canvas></div>
         <div class="pbtns">
           <button class="ghost mini" id="playBtn">▶ Ver clip</button>
           <button class="ghost mini" id="restartBtn">↺ Desde el principio</button>
@@ -269,11 +269,17 @@ footer{color:var(--mut);font-size:13.5px;text-align:center;margin-top:26px}
 <script>
 "use strict";
 var $=function(id){return document.getElementById(id)};
-var video=$("orig"),canvas=$("prev"),ctx=canvas.getContext("2d"),rvideo=$("reactionVideo");
+var video=$("orig"),canvas=$("prev"),ctx=canvas.getContext("2d",{alpha:false}),rvideo=$("reactionVideo");
 var state={file:null,url:null,duration:0,words:[],captions:[],energy:[],clips:[],sel:-1,style:"amarillo",
   face:null,faces:[],split:0,detector:null,detectorTried:false,lastDetect:0,lastTs:0,prevFaces:[],
   smooth:null,subFont:"montserrat",hookFont:"anton",fontCache:{},exporting:false,cancelExport:false,analysing:false,leftTabWhileWorking:false,cancelled:false,cancelCurrent:null,wakeLock:null,analysisStart:0,elapsedTimer:null,asrWorker:null,asrReady:false,audioCtx:null,audioDest:null,srcNode:null,playingClip:false,frameToken:0,preparing:false,
-  reaction:null,reactionUrl:null,reactionDuration:0,reactionPos:"top",reactionPreviewLoop:false};
+  reaction:null,reactionUrl:null,reactionDuration:0,reactionPos:"top",reactionPreviewLoop:false,
+  previewVisible:true,detectInterval:200,detectCanvas:null,detectCanvasOk:true,
+  capLayoutCache:(typeof WeakMap!=="undefined"?new WeakMap():null),
+  hookLayoutCache:null,reactionOffsetVal:0,newVideoFrame:false,rvfcAt:0,rvfcOn:false};
+var C={zoom:$("rZoom"),x:$("rX"),y:$("rY"),hookSize:$("rHookSize"),hookY:$("rHookY"),
+  size:$("rSize"),h:$("rH"),reactSize:$("rReactSize"),
+  tFace:$("tFace"),tHook:$("tHook"),tSubs:$("tSubs")};
 var FONTS={
   montserrat:{name:"Montserrat ExtraBold",family:"Montserrat",weight:900},
   poppins:{name:"Poppins Bold",family:"Poppins",weight:800},
@@ -303,7 +309,12 @@ function ensureFonts(){
   var p=Promise.race([
     Promise.all(loads),
     new Promise(function(r){setTimeout(r,3000)})
-  ]).then(function(){try{draw()}catch(e){}});
+  ]).then(function(){
+    /* Layouts medidos con la letra de reserva: recalcular con la real */
+    state.hookLayoutCache=null;
+    if(typeof WeakMap!=="undefined")state.capLayoutCache=new WeakMap();
+    try{draw()}catch(e){}
+  });
   state.fontCache[key]=p;
   return p;
 }
@@ -411,6 +422,11 @@ function checkSettingsChanged(){
   }
 }
 document.addEventListener("visibilitychange",function(){
+  if(document.hidden&&state.playingClip&&!state.exporting){
+    video.pause();pauseReaction();state.playingClip=false;
+    $("playBtn").textContent="\u25B6 Ver clip";
+  }
+  if(document.hidden&&state.reactionPreviewLoop)pauseReaction();
   if(document.hidden&&(state.analysing||state.exporting)){
     /* No escribir el aviso ahora: estando oculta nadie lo lee y al
        volver se borraría. Solo recordar que salió. */
@@ -424,6 +440,10 @@ document.addEventListener("visibilitychange",function(){
     try{draw()}catch(e){}
   }else if(!document.hidden){
     clearLeftTabWarning();
+    if(state.reactionPreviewLoop&&state.reaction&&!state.playingClip&&
+       !state.exporting&&!$("reactionPanel").classList.contains("closed"))
+      playReaction();
+    try{draw()}catch(e){}
   }
 });
 
@@ -451,7 +471,9 @@ function loadFile(f){
   if(!/^video\//.test(f.type)&&!/\.(mp4|mov|webm|m4v)$/i.test(f.name)){
     showError("Eso no parece un vídeo. Elige un archivo MP4, MOV o WebM.");return}
   fileIn.value=""; /* poder volver a elegir el mismo archivo después */
+  pauseReaction();state.reactionPreviewLoop=false;
   state.file=f;state.clips=[];state.sel=-1;state.smooth=null;state.face=null;state.faces=[];
+  state.hookLayoutCache=null;
   state.words=[];state.captions=[];state.playingClip=false;state.split=0;
   state.generatedSettings=null;state.frameToken++;
   $("transcript").value="";$("previewOut").innerHTML="";$("faceNote").textContent="";
@@ -713,6 +735,13 @@ function transcribeWorker(audio,model,language,forceWasm){
    a WASM; y si ni eso, hilo principal solo-WASM. La usuaria no toca nada
    y nunca ve el error técnico de backend como fallo final si el modo
    normal puede seguir. */
+function releaseAsrWorker(){
+  /* Tras transcribir, el modelo ya no hace falta: terminar el worker
+     devuelve su CPU y su memoria a la vista previa. Si se vuelve a
+     analizar, se crea otro y el modelo sale de la caché del navegador. */
+  if(state.asrWorker){try{state.asrWorker.terminate()}catch(e){}}
+  state.asrWorker=null;state.asrReady=false;
+}
 function transcribeAll(audio,model,language){
   state.noWebgpu=false;state.modelPhase="loading";
   function freshWasm(why){
@@ -1387,7 +1416,7 @@ function pickClips(words){
 function initFace(quiet){
   if(state.detector||state.detectorTried)return Promise.resolve();
   state.detectorTried=true;
-  if(!$("tFace").checked)return Promise.resolve();
+  if(!C.tFace.checked)return Promise.resolve();
   if(!quiet)setStatus("Preparando el seguimiento de cara…",86);
   return import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs")
   .then(function(vision){
@@ -1412,7 +1441,7 @@ function initFace(quiet){
 function setFaceNote(){
   var el=$("faceNote");if(!el)return;
   var txt;
-  if(!$("tFace").checked)
+  if(!C.tFace.checked)
     txt="🖼️ Encuadre fijo: no sigue a nadie. Ajusta zoom y desplazamiento con los controles.";
   else if(!state.detector)
     txt=state.detectorTried
@@ -1432,7 +1461,7 @@ function detectFaces(now){runFaceDetection(now,false)}
    suavizado desde el centro, para que el clip nazca ya encuadrado
    y no salte a los pocos segundos cuando el detector «calienta». */
 function forceDetectFace(){
-  if(!$("tFace").checked||video.readyState<2||!video.videoWidth){
+  if(!C.tFace.checked||video.readyState<2||!video.videoWidth){
     setFaceNote();return false}
   if(!state.detector){setFaceNote();return false}
   var found=runFaceDetection(performance.now(),true);
@@ -1446,28 +1475,59 @@ function forceDetectFace(){
   return found;
 }
 function runFaceDetection(now,force){
-  if(!state.detector||!$("tFace").checked||video.readyState<2)return false;
+  if(!state.detector||!C.tFace.checked||video.readyState<2||!video.videoWidth)return false;
   if(!force){
-    if(video.paused&&state.faces.length)return false;
-    if(now-state.lastDetect<(state.exporting?300:180))return false;
+    /* Nada de detectar en pausa, con la pestaña oculta o con la vista
+       previa fuera de pantalla: eso ahogaba la reproducción. La cara
+       del fotograma inicial la fija forceDetectFace() al preparar. */
+    if(video.paused||document.hidden)return false;
+    if(!state.exporting&&!state.previewVisible)return false;
+    if(now-state.lastDetect<state.detectInterval)return false;
   }
   state.lastDetect=now;
   var ts=Math.max(state.lastTs+1,Math.round(now));state.lastTs=ts;
-  var res;
-  try{res=state.detector.detectForVideo(video,ts)}catch(e){return false}
-  var vw=video.videoWidth,vh=video.videoHeight;if(!vw)return false;
+  var vw=video.videoWidth,vh=video.videoHeight;
+  /* Detectar sobre una copia pequeña (384 px): la inferencia a tamaño
+     completo cada 180 ms era el tirón que cortaba la vista previa en
+     portátiles sin gráfica potente. Las coordenadas se normalizan. */
+  var srcEl=video,sw=vw,sh=vh;
+  if(state.detectCanvasOk){
+    try{
+      if(!state.detectCanvas)state.detectCanvas=document.createElement("canvas");
+      var dc=state.detectCanvas;
+      var dw=384,dh=Math.max(96,Math.round(384*vh/vw));
+      if(dh>384){dh=384;dw=Math.max(96,Math.round(384*vw/vh))}
+      if(dc.width!==dw||dc.height!==dh){dc.width=dw;dc.height=dh}
+      dc.getContext("2d").drawImage(video,0,0,dw,dh);
+      srcEl=dc;sw=dw;sh=dh;
+    }catch(e){state.detectCanvasOk=false;srcEl=video;sw=vw;sh=vh}
+  }
+  var t0=performance.now(),res;
+  try{res=state.detector.detectForVideo(srcEl,ts)}
+  catch(e){
+    if(srcEl!==video){ /* este navegador no acepta canvas: una vez y a vídeo */
+      state.detectCanvasOk=false;
+      try{res=state.detector.detectForVideo(video,ts);sw=vw;sh=vh}
+      catch(e2){return false}
+    }else return false;
+  }
+  /* Ritmo adaptativo: si detectar tarda, espaciarlo para no cortar
+     la reproducción; si va sobrado, volver a ~160-200 ms. */
+  var detMs=performance.now()-t0;
+  if(detMs>50)state.detectInterval=Math.min(700,state.detectInterval*1.5+50);
+  else if(detMs<20)state.detectInterval=Math.max(160,state.detectInterval-20);
   var faces=(res.detections||[]).map(function(d){
     var b=d.boundingBox;
-    var cx=(b.originX+b.width/2)/vw,cy=(b.originY+b.height/2)/vh;
+    var cx=(b.originX+b.width/2)/sw,cy=(b.originY+b.height/2)/sh;
     var mouth=d.keypoints&&d.keypoints[3]?d.keypoints[3].y:cy;
     var move=0,bestD=1e9;
     state.prevFaces.forEach(function(p){
       var dd=Math.abs(p.cx-cx)+Math.abs(p.cy-cy);
-      if(dd<bestD){bestD=dd;move=Math.abs(mouth-p.mouth)/Math.max(0.05,b.height/vh)}
+      if(dd<bestD){bestD=dd;move=Math.abs(mouth-p.mouth)/Math.max(0.05,b.height/sh)}
     });
     if(bestD>0.25)move=0;
-    return{cx:cx,cy:cy,w:b.width/vw,h:b.height/vh,mouth:mouth,move:move,
-      area:(b.width/vw)*(b.height/vh)};
+    return{cx:cx,cy:cy,w:b.width/sw,h:b.height/sh,mouth:mouth,move:move,
+      area:(b.width/sw)*(b.height/sh)};
   }).filter(function(f){return f.w>0.04});
   state.prevFaces=faces;
   state.faces=faces;
@@ -1501,8 +1561,8 @@ function cropRect(faceCx,faceCy,zoom,offX,offY,target){
 /* ---------- reacción falsa ---------- */
 function reactionActive(){return !!(state.reaction&&rvideo&&rvideo.videoWidth)}
 function reactionOffset(){
-  var v=parseFloat($("rReactStartNum").value);
-  if(isNaN(v)||v<0)v=0;
+  var v=state.reactionOffsetVal;
+  if(v==null||isNaN(v)||v<0)v=0;
   if(state.reactionDuration>0)v=Math.min(v,Math.max(0,state.reactionDuration-0.1));
   return v;
 }
@@ -1568,12 +1628,14 @@ function roundRect(x,y,w,h,r){
 }
 function draw(){
   var W=canvas.width,H=canvas.height,scale=W/720;
+  ctx.imageSmoothingEnabled=true;
+  ctx.imageSmoothingQuality=state.exporting?"high":"medium";
   ctx.fillStyle="#141133";ctx.fillRect(0,0,W,H);
   /* Bandas: con reacción, el lienzo 9:16 se divide en dos (reacción
      arriba o abajo según se elija, vídeo original en la otra banda).
      Sin reacción, mainY=0 y mainH=H: exactamente como siempre. */
   var hasReaction=reactionActive();
-  var reactPct=clamp(+$("rReactSize").value||40,25,60)/100;
+  var reactPct=clamp(+C.reactSize.value||40,25,60)/100;
   var reactH=hasReaction?Math.round(H*reactPct):0;
   var reactTop=state.reactionPos!=="bottom";
   var reactY=reactTop?0:H-reactH;
@@ -1590,8 +1652,8 @@ function draw(){
     ctx.fillText("aparecerá aquí 📱",W/2,mainY+mainH/2+28*scale);
     return;
   }
-  var zoom=+$("rZoom").value/100,offX=+$("rX").value/100,offY=+$("rY").value/100;
-  var follow=$("tFace").checked&&state.face;
+  var zoom=+C.zoom.value/100,offX=+C.x.value/100,offY=+C.y.value/100;
+  var follow=C.tFace.checked&&state.face;
   var tx=follow?state.face.cx:0.5,ty=follow?state.face.cy:0.42;
   if(!state.smooth)state.smooth={x:tx,y:ty};
   else{
@@ -1600,7 +1662,7 @@ function draw(){
        deslizar rápido pero continuo. El salto seco solo fuera de clip. */
     if(jump&&!state.exporting&&!state.playingClip)state.smooth={x:tx,y:ty};
     else{
-      var k=jump?0.25:0.09;
+      var k=jump?0.35:0.16;
       state.smooth.x+=(tx-state.smooth.x)*k;
       state.smooth.y+=(ty-state.smooth.y)*k;
     }
@@ -1624,110 +1686,125 @@ function draw(){
     ctx.fillRect(0,reactTop?reactH-3*scale:H-reactH-3*scale,W,6*scale);
   }
   var clip=state.clips[state.sel],t=video.currentTime;
-  /* frase gancho */
-  if(clip&&$("tHook").checked&&clip.hook){
-    /* Gancho largo: primero encoger la fuente para que quepa entero
-       (hasta 3 líneas); si ni así cabe, recortar con «…» visible,
-       nunca cortar en silencio. */
-    var hookTxt=clip.hook.toUpperCase(),fs=+$("rHookSize").value*scale,lines=null,font="";
-    var minFs=Math.max(18*scale,fs*0.55);
-    while(fs>=minFs){
-      font=fontString(state.hookFont,fs);
+  /* frase gancho: el layout (medir y partir líneas) se cachea; en
+     cada fotograma solo se pinta. Medir texto 60 veces por segundo
+     era parte de los tirones. */
+  if(clip&&C.tHook.checked&&clip.hook){
+    var hookKey=clip.hook+"|"+state.hookFont+"|"+C.hookSize.value+"|"+W;
+    var hl=state.hookLayoutCache;
+    if(!hl||hl.key!==hookKey){
+      var hookTxt=clip.hook.toUpperCase(),fs=+C.hookSize.value*scale,lines=null,font="";
+      var minFs=Math.max(18*scale,fs*0.55);
+      while(fs>=minFs){
+        font=fontString(state.hookFont,fs);
+        lines=wrapText(hookTxt,W-110*scale,font);
+        var widest=0;ctx.font=font;
+        lines.forEach(function(l){widest=Math.max(widest,ctx.measureText(l).width)});
+        if(lines.length<=3&&widest<=W-110*scale)break;
+        fs-=4*scale;
+      }
+      if(fs<minFs)fs=minFs;
+      font=fontString(state.hookFont,fs);ctx.font=font;
       lines=wrapText(hookTxt,W-110*scale,font);
-      var widest=0;ctx.font=font;
-      lines.forEach(function(l){widest=Math.max(widest,ctx.measureText(l).width)});
-      if(lines.length<=3&&widest<=W-110*scale)break;
-      fs-=4*scale;
+      if(lines.length>3){
+        lines=lines.slice(0,3);
+        var last=lines[2];
+        while(last.length>1&&ctx.measureText(last+"\u2026").width>W-110*scale)
+          last=last.replace(/\s*\S+$/,"");
+        lines[2]=last+"\u2026";
+      }
+      lines=lines.map(function(l){
+        while(l.length>1&&ctx.measureText(l).width>W-110*scale)
+          l=l.slice(0,-2)+"\u2026";
+        return l;
+      });
+      var lh0=fs*1.18,maxW0=0;ctx.font=font;
+      lines.forEach(function(l){maxW0=Math.max(maxW0,ctx.measureText(l).width)});
+      hl={key:hookKey,lines:lines,font:font,lh:lh0,
+        boxH:lines.length*lh0+30*scale,
+        boxW:Math.min(W-36*scale,maxW0+44*scale)};
+      state.hookLayoutCache=hl;
     }
-    if(fs<minFs)fs=minFs;
-    font=fontString(state.hookFont,fs);ctx.font=font;
-    lines=wrapText(hookTxt,W-110*scale,font);
-    if(lines.length>3){
-      lines=lines.slice(0,3);
-      var last=lines[2];
-      while(last.length>1&&ctx.measureText(last+"…").width>W-110*scale)
-        last=last.replace(/\s*\S+$/,"");
-      lines[2]=last+"…";
-    }
-    lines=lines.map(function(l){
-      while(l.length>1&&ctx.measureText(l).width>W-110*scale)
-        l=l.slice(0,-2)+"…";
-      return l;
-    });
-    var lh=fs*1.18,boxH=lines.length*lh+30*scale;
-    var maxW=0;ctx.font=font;
-    lines.forEach(function(l){maxW=Math.max(maxW,ctx.measureText(l).width)});
-    var boxW=Math.min(W-36*scale,maxW+44*scale);
-    /* Posición vertical elegida dentro de la banda del vídeo
-       original (sin reacción es todo el lienzo, como siempre):
-       la frase nunca queda tapada por la banda de reacción ni
-       se sale del encuadre. */
-    var hookTop=clamp(mainY+(+$("rHookY").value/100)*mainH,mainY+12*scale,
-      Math.max(mainY+12*scale,mainY+mainH-boxH-16*scale));
+    var hookTop=clamp(mainY+(+C.hookY.value/100)*mainH,mainY+12*scale,
+      Math.max(mainY+12*scale,mainY+mainH-hl.boxH-16*scale));
     ctx.fillStyle="rgba(0,0,0,0.78)";
-    roundRect((W-boxW)/2,hookTop,boxW,boxH,24*scale);ctx.fill();
+    roundRect((W-hl.boxW)/2,hookTop,hl.boxW,hl.boxH,24*scale);ctx.fill();
     ctx.strokeStyle="#ffffff";ctx.lineWidth=3*scale;ctx.stroke();
     ctx.fillStyle="#ffffff";ctx.textAlign="center";ctx.textBaseline="middle";
-    lines.forEach(function(l,i){ctx.fillText(l,W/2,hookTop+15*scale+lh*(i+0.5))});
+    ctx.font=hl.font;
+    hl.lines.forEach(function(l,i){ctx.fillText(l,W/2,hookTop+15*scale+hl.lh*(i+0.5))});
   }
   /* subtítulos karaoke: desde el segundo 0 del clip, solo palabras
-     del propio clip. Si el clip empieza a mitad de caption, se
-     recorta a las palabras con end > c.start: nada de frase anterior
-     ni de palabras ya pasadas, y ninguna marcada activa si ya
-     terminó antes de que empezara el clip. */
-  if($("tSubs").checked&&state.captions.length){
+     del propio clip (nada de la frase anterior). La frase se queda
+     visible en los huecos entre palabras y entre frases cortas, con
+     la última palabra activa hasta que entra la siguiente: ninguna
+     letra desaparece ni parpadea entre tiempos. El layout se mide
+     una sola vez por frase y las posiciones son estables (la palabra
+     activa crece dentro de su hueco, sin empujar a las demás). */
+  if(C.tSubs.checked&&state.captions.length){
     var clipStart=clip?clip.start:-Infinity;
-    var cap=null,capWords=[];
-    for(var i=0;i<state.captions.length;i++){
-      var c=state.captions[i];
-      if(c.end<=clipStart+0.01)continue; /* caption entera antes del clip */
-      if(t>=c.start-0.03&&t<=c.end+0.10){
-        capWords=c.words.filter(function(w){return w.end>clipStart+0.01});
-        if(capWords.length){cap=c;break}
+    var caps=state.captions,cap=null;
+    if(!clip||t>=clipStart-0.05){
+      var lo=0,hi=caps.length-1,idx=-1;
+      while(lo<=hi){var mid=(lo+hi)>>1;
+        if(caps[mid].start<=t+0.03){idx=mid;lo=mid+1}else hi=mid-1}
+      if(idx>=0){
+        var cand=caps[idx];
+        var nextCap=caps[idx+1];
+        var showUntil=nextCap?Math.min(nextCap.start-0.03,cand.end+1.5)
+                             :cand.end+1.5;
+        if(cand.end>clipStart+0.01&&t<=showUntil)cap=cand;
       }
-      if(c.start>t+0.03)break;
     }
-    if(cap&&capWords.length){
-      var st=STYLES[state.style];
-      var base=+$("rSize").value*scale;
-      var words=capWords.map(function(w){return w.w.toUpperCase()});
-      function isActive(w){
-        return w.end>clipStart+0.01&&t>=w.start-0.03&&t<=w.end+0.03;
+    if(cap){
+      var capWords=cap.words.filter(function(w){return w.end>clipStart+0.01});
+      if(capWords.length){
+        var st=STYLES[state.style];
+        var base=+C.size.value*scale;
+        var layKey=capWords.map(function(w){return w.w}).join(" ")+"|"+
+          capWords[0].start.toFixed(2)+"|"+state.subFont+"|"+C.size.value+"|"+W;
+        var lay=state.capLayoutCache?state.capLayoutCache.get(cap):null;
+        if(!lay||lay.key!==layKey){
+          var wordsU=capWords.map(function(w){return w.w.toUpperCase()});
+          ctx.font=fontString(state.subFont,base*1.14);
+          var slotW=wordsU.map(function(w){return ctx.measureText(w).width});
+          ctx.font=fontString(state.subFont,base);
+          var normW=wordsU.map(function(w){return ctx.measureText(w).width});
+          var gap0=base*0.32,lines2=[[]],lw=0;
+          wordsU.forEach(function(w,i2){
+            if(lw+slotW[i2]>W-70*scale&&lines2[lines2.length-1].length){
+              lines2.push([]);lw=0}
+            lines2[lines2.length-1].push(i2);lw+=slotW[i2]+gap0;
+          });
+          lay={key:layKey,words:wordsU,slotW:slotW,normW:normW,
+            lines:lines2,gap:gap0,lineH:base*1.22,base:base};
+          if(state.capLayoutCache)state.capLayoutCache.set(cap,lay);
+        }
+        /* palabra activa: la última que ya empezó; en el hueco hasta
+           la siguiente se queda ella, sin apagarse */
+        var activeIdx=0;
+        for(var ai=0;ai<capWords.length;ai++)
+          if(t>=capWords[ai].start-0.03)activeIdx=ai;
+        var bottomY=mainY+mainH-(+C.h.value/100)*mainH;
+        var startY=bottomY-lay.lines.length*lay.lineH;
+        ctx.textBaseline="middle";ctx.textAlign="left";ctx.lineJoin="round";
+        lay.lines.forEach(function(lineIdx,li){
+          var total=lineIdx.reduce(function(a,i2){return a+lay.slotW[i2]},0)+
+            lay.gap*(lineIdx.length-1);
+          var x=(W-total)/2,y=startY+lay.lineH*(li+0.5);
+          lineIdx.forEach(function(i2){
+            var active=i2===activeIdx;
+            var fsize=lay.base*(active?1.14:1);
+            var wNow=active?lay.slotW[i2]:lay.normW[i2];
+            ctx.font=fontString(state.subFont,fsize);
+            ctx.strokeStyle=st.stroke;ctx.lineWidth=fsize*0.22;
+            ctx.strokeText(lay.words[i2],x+(lay.slotW[i2]-wNow)/2,y);
+            ctx.fillStyle=active?st.active:st.word;
+            ctx.fillText(lay.words[i2],x+(lay.slotW[i2]-wNow)/2,y);
+            x+=lay.slotW[i2]+lay.gap;
+          });
+        });
       }
-      /* partir en líneas por ancho */
-      ctx.font=fontString(state.subFont,base);
-      var lines2=[[]],lw=0;
-      words.forEach(function(w,idx){
-        var ww=ctx.measureText(w+" ").width;
-        if(lw+ww>W-70*scale&&lines2[lines2.length-1].length){lines2.push([]);lw=0}
-        lines2[lines2.length-1].push(idx);lw+=ww;
-      });
-      var lineH=base*1.22;
-      /* Subtítulos sobre la banda del vídeo original: si la
-         reacción va abajo, quedan por encima de ella. */
-      var bottomY=mainY+mainH-(+$("rH").value/100)*mainH;
-      var startY=bottomY-lines2.length*lineH;
-      ctx.textBaseline="middle";
-      lines2.forEach(function(lineIdx,li){
-        var widths=lineIdx.map(function(idx){
-          var active=isActive(capWords[idx]);
-          ctx.font=fontString(state.subFont,base*(active?1.14:1));
-          return ctx.measureText(words[idx]).width;
-        });
-        var gap=base*0.32,total=widths.reduce(function(a,b){return a+b},0)+gap*(lineIdx.length-1);
-        var x=(W-total)/2,y=startY+lineH*(li+0.5);
-        lineIdx.forEach(function(idx,wi){
-          var active=isActive(capWords[idx]);
-          var fsize=base*(active?1.14:1);
-          ctx.font=fontString(state.subFont,fsize);
-          ctx.textAlign="left";
-          ctx.lineJoin="round";ctx.strokeStyle=st.stroke;ctx.lineWidth=fsize*0.22;
-          ctx.strokeText(words[idx],x,y);
-          ctx.fillStyle=active?st.active:st.word;
-          ctx.fillText(words[idx],x,y);
-          x+=widths[wi]+gap;
-        });
-      });
     }
   }
   /* barra de progreso del clip */
@@ -1740,22 +1817,52 @@ function draw(){
 var loopOn=false;
 function drawLoop(){
   if(loopOn)return;loopOn=true;
-  var lastDraw=0;
+  var lastDraw=0,lastVT=-1,lastRT=-1;
+  /* requestVideoFrameCallback: dibujar solo cuando hay fotograma
+     nuevo del vídeo. Si deja de llegar (vídeo fuera de pantalla),
+     el bucle cae solo al límite de 30 fps por tiempo. */
+  if(video.requestVideoFrameCallback&&!state.rvfcOn){
+    state.rvfcOn=true;
+    var rvfc=function(){
+      state.newVideoFrame=true;state.rvfcAt=performance.now();
+      try{video.requestVideoFrameCallback(rvfc)}catch(e){state.rvfcOn=false}
+    };
+    try{video.requestVideoFrameCallback(rvfc)}catch(e){state.rvfcOn=false}
+  }
+  if(window.IntersectionObserver){
+    new IntersectionObserver(function(en){
+      state.previewVisible=!!(en[0]&&en[0].isIntersecting);
+    },{threshold:0.05}).observe(canvas);
+  }
   function frame(now){
     now=now||performance.now();
-    detectFaces(now);
-    /* Al exportar, dibujar a 30 fps (lo que captura el grabador):
-       a 60 fps en móviles flojos la codificación se satura, el vídeo
-       grabado se estira y el subtítulo se desfasa de la voz. */
-    if(!state.exporting||now-lastDraw>=30){
-      lastDraw=now;
-      draw();
-    }
     var clip=state.clips[state.sel];
+    var playing=!video.paused&&!video.ended;
     if(clip&&(state.playingClip||state.exporting))
       syncReactionToClip(clip);
-    if(clip&&state.playingClip&&!video.paused&&video.currentTime>=clip.end){
-      video.pause();pauseReaction();state.playingClip=false;$("playBtn").textContent="▶ Ver clip";
+    if(clip&&state.playingClip&&playing&&video.currentTime>=clip.end){
+      video.pause();pauseReaction();state.playingClip=false;$("playBtn").textContent="\u25B6 Ver clip";
+      playing=false;
+    }
+    detectFaces(now);
+    /* ~30 fps como mucho (también al exportar: es lo que captura el
+       grabador) y solo si el tiempo avanzó o hay fotograma nuevo.
+       En pausa y sin cambios no se dibuja nada: antes se redibujaba
+       a 60 fps para siempre, incluso transcribiendo. */
+    var vt=video.currentTime,rt=rvideo?rvideo.currentTime:0;
+    var reactMoving=state.reaction&&rvideo&&!rvideo.paused&&
+      (state.playingClip||state.exporting||state.reactionPreviewLoop&&playing);
+    var timeMoved=Math.abs(vt-lastVT)>0.001||
+      (reactMoving&&Math.abs(rt-lastRT)>0.001);
+    var smoothMoving=state.smooth&&C.tFace.checked&&state.face&&
+      (Math.abs(state.face.cx-state.smooth.x)>0.002||
+       Math.abs(state.face.cy-state.smooth.y)>0.002);
+    var visible=state.exporting||state.previewVisible;
+    var rvfcGate=state.rvfcOn&&playing&&!state.exporting&&
+      now-state.rvfcAt<120&&!state.newVideoFrame;
+    if(visible&&now-lastDraw>=32&&(timeMoved||smoothMoving)&&!rvfcGate){
+      lastDraw=now;lastVT=vt;lastRT=rt;state.newVideoFrame=false;
+      draw();
     }
     requestAnimationFrame(frame);
   }
@@ -1892,7 +1999,8 @@ function playSelected(fromStart){
     /* Reanudar a mitad de clip: la reacción se recoloca en el
        segundo que le toca y arrancan los dos a la vez. */
     state.playingClip=true;state.reactionPreviewLoop=false;
-    if(state.audioCtx&&state.audioCtx.state==="suspended")state.audioCtx.resume();
+    video.playbackRate=1;
+    if(state.audioCtx&&state.audioCtx.state!=="running")state.audioCtx.resume();
     var resume=function(){
       if(!state.playingClip)return;
       playReaction();
@@ -1912,8 +2020,8 @@ function playSelected(fromStart){
     state.preparing=false;
     if(token!==state.frameToken||state.exporting)return;
     draw();
-    state.playingClip=true;
-    if(state.audioCtx&&state.audioCtx.state==="suspended")state.audioCtx.resume();
+    state.playingClip=true;video.playbackRate=1;
+    if(state.audioCtx&&state.audioCtx.state!=="running")state.audioCtx.resume();
     playReaction();
     return video.play();
   }).then(function(){
@@ -1931,6 +2039,10 @@ $("restartBtn").addEventListener("click",function(){
   if(!state.clips[state.sel])return;
   playSelected(true);
 });
+/* En pausa el bucle no redibuja: estos eventos pintan el fotograma
+   nuevo al cargar o al buscar en el vídeo original. */
+video.addEventListener("seeked",function(){draw()});
+video.addEventListener("loadeddata",function(){draw()});
 video.addEventListener("pause",function(){
   if(state.exporting)return;
   $("playBtn").textContent="▶ Ver clip";
@@ -2041,13 +2153,19 @@ function prepareAtClipStart(c){
     return Promise.all([waitPaintedFrame(),
       state.reaction?waitPaintedFrame(rvideo):null]);
   }).then(function(){
-    var needFace=$("tFace").checked&&!state.detector&&!state.detectorTried;
+    var needFace=C.tFace.checked&&!state.detector&&!state.detectorTried;
     return needFace?initFace(true):null;
   }).then(function(){
     forceDetectFace();
     draw();
     return waitPaintedFrame();
   }).then(function(){draw()});
+}
+function restorePreviewCanvas(){
+  if(canvas.width!==540||canvas.height!==960){
+    canvas.width=540;canvas.height=960;
+  }
+  draw();
 }
 function exportBlob(c,onProgress){
   if(!canvas.captureStream||!window.MediaRecorder)
@@ -2111,7 +2229,7 @@ function exportBlob(c,onProgress){
       }
       rec.onstop=function(){
         if(settled)return;settled=true;
-        restoreVideo();
+        restoreVideo();restorePreviewCanvas();
         if(cancelled)reject(new Error("cancelado"));
         else if(!chunks.length)
           reject(new Error("La grabación salió vacía. Vuelve a pulsar «Descargar este clip» con la pestaña visible."));
@@ -2120,7 +2238,7 @@ function exportBlob(c,onProgress){
       rec.onerror=function(e){
         if(settled)return;settled=true;
         if(iv)clearInterval(iv);
-        video.pause();restoreVideo();
+        video.pause();restoreVideo();restorePreviewCanvas();
         reject(new Error("La grabación falló"+(e&&e.error&&e.error.message?": "+e.error.message:"")+
           ". Prueba en Chrome con la pestaña visible."));
       };
@@ -2153,10 +2271,10 @@ function exportBlob(c,onProgress){
       try{playPromise=video.play()}catch(e){playPromise=Promise.reject(e)}
       Promise.resolve(playPromise).catch(function(e){
         cancelled=true;stopRec();
-        if(!settled){settled=true;restoreVideo();reject(e)}
+        if(!settled){settled=true;restoreVideo();restorePreviewCanvas();reject(e)}
       });
     });
-  }).catch(function(e){restoreVideo();throw e});
+  }).catch(function(e){restoreVideo();restorePreviewCanvas();throw e});
 }
 function clipFileName(c,i,blob){
   /* La extensión dice la verdad: VP9/VP8/Opus o WebM → .webm,
@@ -2427,6 +2545,7 @@ $("go").addEventListener("click",function(){
     }
   }).then(function(){
     state.analysing=false;state.cancelled=false;state.cancelCurrent=null;clearLeftTabWarning();
+    releaseAsrWorker();
     $("cancelAnalysis").classList.add("hide");
     stopElapsed();releaseWakeLock();
     refreshBusyButtons();
@@ -2451,7 +2570,7 @@ $("vtype").addEventListener("change",function(){
 
 /* ---------- reacción falsa: botón, panel y controles ---------- */
 function syncReactionLabels(){
-  $("vReactSize").textContent="· "+$("rReactSize").value+"% de la altura";
+  $("vReactSize").textContent="· "+C.reactSize.value+"% de la altura";
   $("vReactStart").textContent="· segundo "+(+$("rReactStartNum").value||0).toFixed(1);
 }
 function updateReactionUI(){
@@ -2468,7 +2587,7 @@ function updateReactionUI(){
   var note=$("reactionNote");
   if(note)note.textContent=has
     ?"😲 Reacción activa "+(state.reactionPos==="bottom"?"abajo":"arriba")+
-      " ("+$("rReactSize").value+"% de la altura, muda). Se cambia en el botón «Reacción» de arriba."
+      " ("+C.reactSize.value+"% de la altura, muda). Se cambia en el botón «Reacción» de arriba."
     :"";
   syncReactionLabels();
 }
@@ -2518,6 +2637,7 @@ function loadReactionFile(f){
       $("rReactStartNum").max=maxOff;
       if(reactionOffset()>maxOff){
         $("rReactStart").value=maxOff;$("rReactStartNum").value=maxOff;
+        state.reactionOffsetVal=maxOff;
       }
     }
     $("reactStatus").textContent=reactionStatusText();
@@ -2529,9 +2649,9 @@ function loadReactionFile(f){
       seekVideoTo(rvideo,reactionExpectedAt(video.currentTime,clip))
         .then(function(){if(state.playingClip)playReaction()})
         .catch(function(){});
-    }else{
-      /* Miniatura en bucle para verla; al generar/previsualizar un
-         clip se recoloca en su segundo de ajuste. */
+    }else if(!$("reactionPanel").classList.contains("closed")&&!document.hidden){
+      /* Miniatura en bucle solo con el panel abierto; al
+         generar/previsualizar un clip se recoloca en su ajuste. */
       state.reactionPreviewLoop=true;
       try{rvideo.currentTime=reactionOffset()}catch(e){}
       playReaction();
@@ -2560,9 +2680,22 @@ function removeReaction(silent){
   draw();
 }
 $("reactBtn").addEventListener("click",function(){
-  var panel=$("reactionPanel"),open=panel.classList.toggle("closed");
-  $("reactBtn").setAttribute("aria-expanded",open?"false":"true");
-  if(!open)draw();
+  var panel=$("reactionPanel"),closedNow=panel.classList.toggle("closed");
+  $("reactBtn").setAttribute("aria-expanded",closedNow?"false":"true");
+  if(closedNow){
+    /* Panel cerrado: la miniatura no sigue decodificando en bucle
+       si no hay un clip en marcha que la necesite. */
+    if(!state.playingClip&&!state.exporting){
+      state.reactionPreviewLoop=false;pauseReaction();
+    }
+  }else{
+    draw();
+    if(state.reaction&&!state.playingClip&&!state.exporting&&!document.hidden){
+      state.reactionPreviewLoop=true;
+      try{rvideo.currentTime=reactionOffset()}catch(e){}
+      playReaction();
+    }
+  }
 });
 $("reactChoose").addEventListener("click",function(){$("reactionFile").click()});
 $("reactionFile").addEventListener("change",function(){
@@ -2591,6 +2724,7 @@ document.querySelector(".reactPosSeg").addEventListener("click",function(e){
 function setReactionOffset(v,seek,fromNum){
   if(isNaN(v)||v<0)v=0;
   if(state.reactionDuration>0)v=Math.min(v,Math.max(0,state.reactionDuration-0.1));
+  state.reactionOffsetVal=v;
   $("rReactStart").value=v;
   /* Mientras se escribe el número no reescribirlo: se comería el
      punto decimal a mitad de tecleo. Se normaliza al salir (change). */
@@ -2641,13 +2775,13 @@ $("styles").addEventListener("click",function(e){
   document.querySelectorAll("#styles button").forEach(function(x){x.classList.toggle("on",x===b)});
 });
 function syncLabels(){
-  $("vSize").textContent="· "+$("rSize").value;
-  $("vH").textContent="· "+$("rH").value+"%";
-  $("vZoom").textContent="· "+(+$("rZoom").value/100).toFixed(2)+"×";
-  $("vX").textContent="· "+$("rX").value;
-  $("vY").textContent="· "+$("rY").value;
-  $("vHookSize").textContent="· "+$("rHookSize").value;
-  $("vHookY").textContent="· "+$("rHookY").value+"%";
+  $("vSize").textContent="· "+C.size.value;
+  $("vH").textContent="· "+C.h.value+"%";
+  $("vZoom").textContent="· "+(+C.zoom.value/100).toFixed(2)+"×";
+  $("vX").textContent="· "+C.x.value;
+  $("vY").textContent="· "+C.y.value;
+  $("vHookSize").textContent="· "+C.hookSize.value;
+  $("vHookY").textContent="· "+C.hookY.value+"%";
 }
 ["rSize","rH","rZoom","rX","rY","rHookSize","rHookY"].forEach(function(id){
   $(id).addEventListener("input",function(){syncLabels();draw()})});
@@ -2656,7 +2790,7 @@ syncLabels();
    El cambio se ve al instante y es el que usa la exportación, porque
    ambos leen el mismo interruptor interno (tFace) al dibujar. */
 function syncFrameSegs(){
-  var mode=$("tFace").checked?"follow":"fixed";
+  var mode=C.tFace.checked?"follow":"fixed";
   document.querySelectorAll(".frameSeg button").forEach(function(b){
     var on=b.dataset.frame===mode;
     b.classList.toggle("on",on);
@@ -2665,8 +2799,8 @@ function syncFrameSegs(){
 }
 function setFrameMode(mode){
   var follow=mode==="follow";
-  if($("tFace").checked===follow){syncFrameSegs();return}
-  $("tFace").checked=follow;
+  if(C.tFace.checked===follow){syncFrameSegs();return}
+  C.tFace.checked=follow;
   syncFrameSegs();
   if(follow){
     state.smooth=null;
@@ -2728,11 +2862,13 @@ $("res").addEventListener("change",function(){
     return;
   }
   lastRes=$("res").value;
-  var r=+$("res").value;canvas.width=r;canvas.height=r*16/9;draw();
+  /* La vista previa se queda ligera (540x960); la resolución elegida
+     se aplica solo al exportar. */
+  draw();
 });
 $("tFace").addEventListener("change",function(){
   syncFrameSegs();
-  if($("tFace").checked&&!state.detector){state.detectorTried=false;initFace()}
+  if(C.tFace.checked&&!state.detector){state.detectorTried=false;initFace()}
   setFaceNote();draw();
 });
 $("copyTr").addEventListener("click",function(e){

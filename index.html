@@ -1963,12 +1963,13 @@ function exportClip(c,outEl,btn){
     refreshBusyButtons();clearLeftTabWarning();
   });
 }
-function descriptionsTxt(){
+function descriptionsTxt(skip){
   return state.clips.map(function(c,i){
+    if(skip&&skip.indexOf(i)>-1)return null;
     var tags=(c.desc.split("\n\n")[1]||"#clips #viral #parati");
     return "CLIP "+(i+1)+" · "+fmt(c.start)+"–"+fmt(c.end)+"\n"+
       "Frase: "+c.hook+"\nDescripción:\n"+c.hook+"\n\n"+tags;
-  }).join("\n\n----------------\n\n")+"\n";
+  }).filter(Boolean).join("\n\n----------------\n\n")+"\n";
 }
 function downloadBlob(blob,name){
   var a=document.createElement("a");
@@ -1983,12 +1984,21 @@ function downloadAll(){
   var btn=$("dlAll"),cancelBtn=$("cancelAll"),prog=$("allProg");
   cancelBtn.classList.remove("hide");
   cancelBtn.disabled=false;cancelBtn.textContent="✕ Cancelar";
-  var total=state.clips.length,files=[];
+  var total=state.clips.length,files=[],failed=[],lastError="";
   var zip=window.JSZip?new window.JSZip():null;
   function cleanup(){
     state.exporting=false;state.cancelExport=false;releaseWakeLock();
     refreshBusyButtons();clearLeftTabWarning();
     cancelBtn.classList.add("hide");
+    warnFailed();
+  }
+  /* Si algún clip falló, decir cuál: los demás sí se han entregado. */
+  function warnFailed(){
+    if(!failed.length||!files.length)return;
+    showError("⚠️ No pude exportar "+(failed.length===1?"el clip ":"los clips ")+
+      failed.map(function(i){return i+1}).join(", ")+" ("+lastError+
+      "). El resto sí está listo; prueba a descargar "+
+      (failed.length===1?"ese":"esos")+" suelto"+(failed.length===1?"":"s")+" desde su tarjeta.");
   }
   function finishLoose(){
     prog.textContent="El ZIP no se pudo crear: te descargo los clips sueltos, uno a uno.";
@@ -1996,7 +2006,7 @@ function downloadAll(){
       setTimeout(function(){downloadBlob(f.blob,f.name)},i*700);
     });
     setTimeout(function(){
-      downloadBlob(new Blob([descriptionsTxt()],{type:"text/plain"}),
+      downloadBlob(new Blob([descriptionsTxt(failed)],{type:"text/plain"}),
         "frases-y-descripciones.txt");
     },files.length*700);
     setStatus("✅ Clips exportados sueltos. Revisa tus descargas.",100);
@@ -2006,23 +2016,32 @@ function downloadAll(){
     if(state.cancelExport){
       prog.textContent="Exportación cancelada. Los clips ya hechos no se han descargado; pulsa otra vez cuando quieras.";
       setStatus("Exportación cancelada.",null);
-      cleanup();return;
+      failed=[];cleanup();return;
+    }
+    if(!files.length){
+      cleanup();
+      showError("No pude exportar ningún clip: "+lastError+
+        "\nPrueba en Chrome, con la pestaña visible, y vuelve a intentarlo.");
+      setStatus("No se pudo exportar. Mira el aviso 👆",null);
+      prog.textContent="";return;
     }
     if(!zip){finishLoose();return}
-    zip.file("frases-y-descripciones.txt",descriptionsTxt());
-    prog.textContent="Empaquetando tus "+total+" clips en un ZIP…";
+    zip.file("frases-y-descripciones.txt",descriptionsTxt(failed));
+    prog.textContent="Empaquetando "+(files.length===1?"tu clip":"tus "+files.length+" clips")+" en un ZIP…";
     zip.generateAsync({type:"blob",compression:"STORE"},function(meta){
       prog.textContent="Empaquetando el ZIP… "+Math.round(meta.percent)+"%";
     }).then(function(blob){
       if(state.cancelExport){
         prog.textContent="Exportación cancelada. No se ha descargado el ZIP; pulsa otra vez cuando quieras.";
         setStatus("Exportación cancelada.",null);
-        cleanup();return;
+        failed=[];cleanup();return;
       }
       downloadBlob(blob,"mis-clips.zip");
-      prog.textContent="✅ ZIP descargado con "+total+
-        (total===1?" clip":" clips")+" y el archivo de frases y descripciones. ¡A publicar!";
-      setStatus("✅ ¡Todos los clips descargados en un ZIP!",100);
+      prog.textContent="✅ ZIP descargado con "+files.length+
+        (files.length===1?" clip":" clips")+" y el archivo de frases y descripciones. ¡A publicar!";
+      setStatus(failed.length
+        ?"✅ ZIP descargado con "+files.length+" de "+total+" clips."
+        :"✅ ¡Todos los clips descargados en un ZIP!",100);
       cleanup();
     }).catch(function(){finishLoose()});
   }
@@ -2042,10 +2061,9 @@ function downloadAll(){
       step(i+1);
     }).catch(function(e){
       if(state.cancelExport||(e&&e.message==="cancelado")){finish();return}
-      cleanup();
-      showError("No pude exportar el clip "+(i+1)+": "+(e&&e.message||e)+
-        "\nPrueba en Chrome, con la pestaña visible, y vuelve a intentarlo.");
-      prog.textContent="";
+      /* Un clip que falla no tira los ya grabados: apuntarlo y seguir. */
+      failed.push(i);lastError=String(e&&e.message||e).replace(/\.+$/,"");
+      step(i+1);
     });
   }
   step(0);

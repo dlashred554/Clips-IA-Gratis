@@ -102,7 +102,7 @@ footer{color:var(--mut);font-size:13.5px;text-align:center;margin-top:26px}
       <label class="f">¿Cuántos clips?
         <select id="nclips"><option value="max" selected>Máximos posibles ⭐</option><option>3</option><option>5</option><option>7</option><option>10</option></select></label>
       <label class="f">Duración de cada clip
-        <select id="dur"><option value="18-35">Cortos · 18–35 s</option><option value="28-48" selected>Normales · 28–48 s</option><option value="40-65">Largos · 40–65 s</option></select></label>
+        <select id="dur"><option value="18-35">Cortos · 18–35 s</option><option value="28-48" selected>Normales · 28–48 s</option><option value="40-65">Largos · 40–65 s</option></select><span class="small mut" style="display:block;margin-top:5px;font-weight:500">Se respeta este rango siempre que el vídeo lo permita; solo se acorta si el vídeo es más corto que el mínimo. Antes que clips repetidos o cortados, te entrego menos clips distintos y te lo aviso.</span></label>
       <label class="f">Calidad al exportar
         <select id="res"><option value="720" selected>720 × 1280 (ligero)</option><option value="1080">1080 × 1920 (máxima)</option></select></label>
     </div>
@@ -134,6 +134,7 @@ footer{color:var(--mut);font-size:13.5px;text-align:center;margin-top:26px}
   <section class="card hide" id="results">
     <div class="step"><div class="num">3</div><div><h2>Tus clips</h2><p class="mut small">Elige el clip que quieras y pulsa <b style="color:var(--txt)">«⬇ Descargar este clip»</b> en su tarjeta (o en la vista previa): se descarga suelto, solo ese, sin ZIP. Toca «Ver» para previsualizarlo y editar su frase, tiempos y subtítulos antes de descargarlo. El ZIP es solo si quieres llevarte todos juntos.</p></div></div>
     <p class="warn" id="clipNote" role="status"></p>
+    <p class="warn" id="settingsNote" role="status"></p>
     <div class="row" style="margin-top:14px;align-items:center">
       <button class="ghost mini" id="dlAll">¿Quieres todos juntos? Descargar todos en un ZIP</button>
       <button class="ghost mini hide" id="cancelAll">✕ Cancelar</button>
@@ -253,6 +254,40 @@ function clearLeftTabWarning(){
   var e=$("error");
   if(e&&e.textContent.indexOf("Has salido de la pestaña")>-1)showError("");
 }
+/* Botones coherentes con el estado: mientras exporta/analiza no se
+   puede lanzar otra cosa que pise el vídeo (otra exportación, otro
+   análisis). Se rehabilitan todos al terminar o cancelar. */
+function refreshBusyButtons(){
+  var busy=state.exporting||state.analysing;
+  $("go").disabled=busy||!state.file;
+  $("dlSel").disabled=state.exporting;
+  $("dlAll").disabled=state.exporting;
+  document.querySelectorAll(".clip .exp").forEach(function(b){
+    b.disabled=state.exporting});
+}
+/* Ajustes con los que se generaron los clips actuales: si luego se
+   cambian, avisar de que hay que volver a pulsar, sin dejar el
+   «✅ ¡Listo!» como si ya estuvieran aplicados. */
+function settingsSnapshot(){
+  return{nclips:$("nclips").value,dur:$("dur").value,quality:$("quality").value};
+}
+function checkSettingsChanged(){
+  var note=$("settingsNote");
+  if(!state.clips.length||!state.generatedSettings||state.analysing){
+    note.style.display="none";return;
+  }
+  var now=settingsSnapshot(),g=state.generatedSettings;
+  if(now.nclips!==g.nclips||now.dur!==g.dur||now.quality!==g.quality){
+    note.textContent="⚠️ Has cambiado los ajustes: pulsa «Sacar mis clips» para aplicarlos. "+
+      "Los clips de abajo todavía son los de antes del cambio.";
+    note.style.display="block";
+    setStatus("⚠️ Has cambiado los ajustes: pulsa «Sacar mis clips» para aplicarlos.",null);
+  }else{
+    note.style.display="none";
+    setStatus("✅ ¡Listo! "+state.clips.length+
+      " clips. Elige el que quieras y pulsa «Descargar este clip».",100);
+  }
+}
 document.addEventListener("visibilitychange",function(){
   if(document.hidden&&(state.analysing||state.exporting)){
     /* No escribir el aviso ahora: estando oculta nadie lo lee y al
@@ -280,10 +315,25 @@ drop.addEventListener("drop",function(e){var f=e.dataTransfer.files&&e.dataTrans
 fileIn.addEventListener("change",function(){if(fileIn.files[0])loadFile(fileIn.files[0])});
 
 function loadFile(f){
+  /* Cambiar de vídeo a mitad de análisis/exportación dejaba la página
+     colgada (exportando para siempre, sin error ni descarga): se
+     bloquea con aviso claro y el trabajo en curso sigue intacto. */
+  if(state.analysing||state.exporting){
+    fileIn.value="";
+    showError("⏳ Espera a que termine lo que está haciendo la página "+
+      (state.exporting?"(exportando un clip)":"(analizando el vídeo)")+
+      ", o cancélalo primero. No he cargado el vídeo nuevo para no perder el trabajo en curso.");
+    return;
+  }
   showError("");
   if(!/^video\//.test(f.type)&&!/\.(mp4|mov|webm|m4v)$/i.test(f.name)){
     showError("Eso no parece un vídeo. Elige un archivo MP4, MOV o WebM.");return}
+  fileIn.value=""; /* poder volver a elegir el mismo archivo después */
   state.file=f;state.clips=[];state.sel=-1;state.smooth=null;state.face=null;state.faces=[];
+  state.words=[];state.captions=[];state.playingClip=false;state.split=0;
+  state.generatedSettings=null;state.frameToken++;
+  $("transcript").value="";$("previewOut").innerHTML="";$("faceNote").textContent="";
+  $("clipNote").style.display="none";$("settingsNote").style.display="none";
   if(state.url)URL.revokeObjectURL(state.url);
   state.url=URL.createObjectURL(f);video.src=state.url;video.style.display="block";
   $("fileName").textContent="✅ "+f.name+" ("+(f.size/1048576).toFixed(1)+" MB)";
@@ -321,11 +371,13 @@ function extractAudio(file){
           if(Math.abs(gain-1)>0.05)
             for(var g2=0;g2<data.length;g2++)data[g2]=clamp(data[g2]*gain,-1,1);
         }
-        state.energy=[];
+        state.energy=[];state.energyMax=0.0001;
         for(var i=0;i<data.length;i+=8000){
           var sum=0,n=Math.min(8000,data.length-i);
           for(var j=0;j<n;j++)sum+=data[i+j]*data[i+j];
-          state.energy.push(Math.sqrt(sum/Math.max(1,n)));
+          var rmsB=Math.sqrt(sum/Math.max(1,n));
+          state.energy.push(rmsB);
+          if(rmsB>state.energyMax)state.energyMax=rmsB;
         }
         /* energía fina (0,1 s) para estimar cuándo empieza de verdad
            la voz si Whisper da la primera palabra a 0 o sin tiempo */
@@ -346,7 +398,7 @@ function extractAudio(file){
 function energyAt(a,b){
   if(!state.energy.length)return{mean:0,varr:0};
   var i0=clamp(Math.floor(a/0.5),0,state.energy.length-1),i1=clamp(Math.ceil(b/0.5),i0+1,state.energy.length);
-  var max=0.0001;state.energy.forEach(function(v){if(v>max)max=v});
+  var max=state.energyMax||0.0001;
   var s=0,n=i1-i0;for(var i=i0;i<i1;i++)s+=state.energy[i];
   var mean=s/n,v=0;for(var k=i0;k<i1;k++)v+=Math.pow(state.energy[k]-mean,2);
   return{mean:mean/max,varr:Math.sqrt(v/n)/max};
@@ -404,15 +456,53 @@ var WORKER_CODE=[
 "};"
 ].join("\n");
 
+/* Fases reales, en orden: preparando/descargando el modelo (con %)
+   → modelo listo → transcribiendo (con tiempo) → listo. Nunca decir
+   «transcribiendo» antes de descargar, ni «descargando» cuando ya
+   transcribe: los eventos tardíos de descarga se ignoran. */
 function onModelProgress(p){
-  if(!p)return;
+  if(!p||state.modelPhase==="transcribing")return;
   if(p.status==="progress"&&p.total){
+    state.modelPhase="downloading";
     var pct=Math.round(100*(p.loaded||0)/p.total);
-    setStatus("Descargando el modelo de transcripción… "+pct+"% ("+(p.file||"")+")",15+pct*0.35);
-  }else if(p.status==="ready"||p.status==="done"){
-    setStatus("Modelo listo. Transcribiendo tu vídeo… puede tardar unos minutos según su duración.",52);
+    setStatus("Descargando el modelo de transcripción… "+pct+"% ("+(p.file||"")+
+      "). Solo la primera vez; mejor con wifi.",15+pct*0.35);
+  }else if(p.status==="ready"){
+    state.modelPhase="ready";
+    setStatus("Modelo descargado y listo. Empezando a transcribir tu vídeo…",52);
   }else if(p.status==="initiate"||p.status==="download"){
+    if(state.modelPhase!=="downloading")state.modelPhase="downloading";
     setStatus("Descargando el modelo de transcripción (solo la primera vez, mejor con wifi)…",16);
+  }
+  /* p.status==="done" es un archivo suelto terminado, no el modelo:
+     no anunciar nada todavía. */
+}
+function setTranscribingStatus(startedAt){
+  state.modelPhase="transcribing";
+  var sec=startedAt?Math.round((Date.now()-startedAt)/1000):0;
+  setStatus("Transcribiendo tu vídeo palabra a palabra…"+
+    (sec>3?" Lleva "+fmt(sec)+".":"")+
+    " Puede tardar unos minutos según su duración; no cierres la pestaña.",
+    55+Math.min(15,sec/8));
+}
+function heartbeatStatus(startedAt,lastActivity,warnedRef){
+  var idle=(Date.now()-lastActivity)/1000;
+  var total=Math.round((Date.now()-startedAt)/1000);
+  if(idle>240&&!warnedRef.warned){
+    warnedRef.warned=true;
+    showError("⏳ Esto está tardando mucho más de lo normal ("+fmt(total)+
+      " sin avance visible). Puede ser la primera descarga del modelo con "+
+      "mala conexión, o un vídeo muy largo en modo normal. No cierres la "+
+      "pestaña: sigue trabajando. Si en unos minutos no termina, recarga "+
+      "la página, elige calidad «Rápida» y prueba con un vídeo más corto.");
+  }else if(state.modelPhase==="transcribing"){
+    setTranscribingStatus(startedAt);
+  }else if(state.modelPhase==="downloading"){
+    setStatus("Descargando el modelo de transcripción… lleva "+fmt(total)+
+      ". Solo la primera vez; mejor con wifi y sin cerrar la pestaña.",null);
+  }else{
+    setStatus("Preparando el modelo de transcripción… lleva "+fmt(total)+
+      " (la primera vez se descarga ahora). No cierres la pestaña.",null);
   }
 }
 function isBadTranscript(t){
@@ -439,7 +529,7 @@ function transcribeWorker(audio,model,language,forceWasm){
       try{w=new Worker(url,{type:"module"})}catch(e){reject(e);return}
       state.asrWorker=w;state.asrReady=false;
     }
-    var readyTimer=null,startedAt=Date.now(),lastActivity=Date.now(),warned=false;
+    var readyTimer=null,startedAt=Date.now(),lastActivity=Date.now(),warnedRef={warned:false};
     function send(){
       lastActivity=Date.now();
       var copy=audio.slice();
@@ -462,21 +552,8 @@ function transcribeWorker(audio,model,language,forceWasm){
        mucho sin progreso, aviso claro en español con qué hacer. */
     var beat=setInterval(function(){
       if(settled)return;
-      var idle=(Date.now()-lastActivity)/1000;
-      var total=Math.round((Date.now()-startedAt)/1000);
-      if(idle>240&&!warned){
-        warned=true;
-        showError("⏳ Esto está tardando mucho más de lo normal ("+fmt(total)+
-          " sin avance visible). Puede ser la primera descarga del modelo con "+
-          "mala conexión, o un vídeo muy largo en modo normal. No cierres la "+
-          "pestaña: sigue trabajando. Si en unos minutos no termina, recarga "+
-          "la página, elige calidad «Rápida» y prueba con un vídeo más corto.");
-      }else if(idle>45){
-        setStatus("Sigue trabajando… lleva "+fmt(total)+
-          ". La primera vez descarga el modelo y el modo normal tarda; "+
-          "no cierres la pestaña.",null);
-      }
-    },10000);
+      heartbeatStatus(startedAt,lastActivity,warnedRef);
+    },5000);
     if(!state.asrReady)
       readyTimer=setTimeout(function(){fail(new Error("worker-timeout"))},180000);
     w.onmessage=function(e){
@@ -489,16 +566,19 @@ function transcribeWorker(audio,model,language,forceWasm){
       else if(d.type==="phase"){
         if(d.phase==="nowebgpu"){
           state.noWebgpu=true;
-          setStatus("Tu navegador no tiene gráfica compatible para el modo rápido; sigo en modo normal…",50);
-        }else if(d.phase==="webgpu")
-          setStatus("Transcribiendo rápido con la tarjeta gráfica (WebGPU)…",55);
-        else if(state.noWebgpu||forceWasm)
-          setStatus("Transcribiendo en modo normal palabra a palabra… puede tardar unos minutos; no cierres la pestaña.",55);
-        else
-          setStatus("Transcribiendo tu vídeo palabra a palabra… no cierres la pestaña.",55);
+          if(state.modelPhase!=="transcribing")
+            setStatus("Tu navegador no tiene gráfica compatible para el modo rápido; sigo en modo normal…",50);
+        }else if(d.phase==="webgpu"){
+          if(state.modelPhase!=="transcribing"){
+            state.modelPhase="ready";
+            setStatus("Modelo listo en modo rápido (tarjeta gráfica). Empezando a transcribir…",54);
+          }
+        }else if(d.phase==="transcribing"){
+          setTranscribingStatus(startedAt);
+        }
       }
       else if(d.type==="done"){
-        if(!settled){settled=true;stopTimers();if(warned)showError("");resolve(d)}
+        if(!settled){settled=true;stopTimers();if(warnedRef.warned)showError("");resolve(d)}
       }
       else if(d.type==="error"){fail(new Error(d.message))}
     };
@@ -512,8 +592,9 @@ function transcribeWorker(audio,model,language,forceWasm){
    y nunca ve el error técnico de backend como fallo final si el modo
    normal puede seguir. */
 function transcribeAll(audio,model,language){
-  state.noWebgpu=false;
+  state.noWebgpu=false;state.modelPhase="loading";
   function freshWasm(why){
+    state.modelPhase="loading";
     setStatus(why+" Sigo en modo normal con un motor limpio, sin que toques nada…",50);
     return transcribeWorker(audio,model,language,true);
   }
@@ -533,24 +614,13 @@ function transcribeAll(audio,model,language){
 function transcribeMain(audio,model,language){
   /* Último recurso, SOLO WASM: aquí nunca se toca WebGPU, para no
      repetir el error de backend que tumbó los intentos anteriores. */
-  setStatus("Transcribo en modo normal dentro de la propia página…",20);
-  var startedAt=Date.now(),lastActivity=Date.now(),warned=false,done=false;
+  state.modelPhase="loading";
+  setStatus("Preparando el modelo en modo normal dentro de la propia página…",20);
+  var startedAt=Date.now(),lastActivity=Date.now(),warnedRef={warned:false},done=false;
   var beat=setInterval(function(){
     if(done)return;
-    var idle=(Date.now()-lastActivity)/1000;
-    var total=Math.round((Date.now()-startedAt)/1000);
-    if(idle>240&&!warned){
-      warned=true;
-      showError("⏳ Esto está tardando mucho más de lo normal ("+fmt(total)+
-        " sin avance visible). Puede ser la primera descarga del modelo con "+
-        "mala conexión, o un vídeo muy largo en modo normal. No cierres la "+
-        "pestaña: sigue trabajando. Si en unos minutos no termina, recarga "+
-        "la página, elige calidad «Rápida» y prueba con un vídeo más corto.");
-    }else if(idle>45){
-      setStatus("Sigue trabajando en modo normal… lleva "+fmt(total)+
-        ". No cierres la pestaña.",null);
-    }
-  },10000);
+    heartbeatStatus(startedAt,lastActivity,warnedRef);
+  },5000);
   function progress(p){lastActivity=Date.now();onModelProgress(p)}
   return import("https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1").then(function(mod){
     mod.env.allowLocalModels=false;
@@ -559,7 +629,7 @@ function transcribeMain(audio,model,language){
   }).then(function(asr){
     if(state.cancelled)throw new Error("cancelado-usuario");
     lastActivity=Date.now();
-    setStatus("Transcribiendo en modo normal palabra a palabra… puede tardar unos minutos; no cierres la pestaña.",55);
+    setTranscribingStatus(startedAt);
     var opts={return_timestamps:"word",chunk_length_s:30,stride_length_s:5,
       task:"transcribe",no_repeat_ngram_size:8};
     if(language)opts.language=language;
@@ -567,7 +637,7 @@ function transcribeMain(audio,model,language){
       opts.return_timestamps=true;return asr(audio,opts)});
   }).then(function(out){
     if(state.cancelled)throw new Error("cancelado-usuario");
-    done=true;clearInterval(beat);if(warned)showError("");
+    done=true;clearInterval(beat);if(warnedRef.warned)showError("");
     return{text:out.text||"",chunks:out.chunks||[],device:"wasm"};
   }).catch(function(e){
     done=true;clearInterval(beat);
@@ -852,35 +922,46 @@ function hookScore(text){
   return s;
 }
 function pickClips(words){
+  if(!words.length){state.clipNote="";return[]}
   var range=$("dur").value.split("-"),origMin=+range[0],origMax=+range[1];
   var speechStart=words.length?words[0].start:0;
   var speechEnd=words.length?words[words.length-1].end:0;
   var durTotal=state.duration||speechEnd||origMax;
   var maxMode=$("nclips").value==="max";
-  /* máximos posibles: según duración del vídeo y de clip, tope 15 */
-  var want=maxMode
-    ?clamp(Math.round(durTotal/(origMin*0.42)),1,15)
-    :Math.max(1,+$("nclips").value);
+  var requested=maxMode?15:Math.max(1,+$("nclips").value);
   state.clipNote="";
-  /* Si el vídeo es corto para tantos clips, se acortan (mín. ~12 s)
-     en vez de devolver un solo clip con todo el vídeo. */
-  var effMin,effMax,targetLen,shortened=false;
-  if(durTotal>=want*origMin){
-    effMin=origMin;effMax=origMax;targetLen=(origMin+origMax)/2;
-  }else{
-    shortened=true;
-    targetLen=clamp(durTotal/want*1.9,Math.min(12,durTotal),origMax);
-    effMin=clamp(targetLen*0.75,Math.min(12,durTotal),targetLen);
-    effMax=Math.min(origMax,Math.max(targetLen*1.25,effMin+2),durTotal);
-    if(effMin>effMax)effMin=effMax;
+  /* Duración elegida = compromiso: se respeta el rango siempre que el
+     vídeo lo permita. Solo se acorta si el vídeo entero dura menos
+     que el mínimo elegido (y entonces sale 1 clip, avisando). Antes
+     que clips cortos o repetidos, se entregan menos clips distintos. */
+  var shortened=durTotal<origMin;
+  var effMin=shortened?Math.max(1,durTotal):origMin;
+  var effMax=shortened?Math.max(1,durTotal):Math.min(origMax,durTotal);
+  if(effMax<effMin)effMax=effMin;
+  /* Cuántos clips DISTINTOS caben: con solape máximo del 25 % entre
+     vecinos, los inicios deben separarse ≥ 0,77× la duración mínima
+     (0,75 teórico + margen para el ajuste al inicio de palabra). */
+  var capacity=shortened?1
+    :1+Math.floor(Math.max(0,durTotal-effMin)/(0.77*effMin));
+  var want=Math.max(1,Math.min(requested,capacity,15));
+  /* Longitud objetivo: centro bajo del rango, y si se piden tantos
+     que solo caben pegados al mínimo, objetivo = casi el mínimo
+     para que quepan sin solaparse más del 25 %. */
+  var targetLen=effMin+(effMax-effMin)*0.4;
+  if(want>1){
+    var fitLen=durTotal/(0.77*(want-1)+1);
+    targetLen=clamp(Math.min(targetLen,fitLen),effMin,effMax);
   }
-  if(durTotal<=effMin+1){effMin=Math.max(1,durTotal-0.5);effMax=durTotal;targetLen=durTotal}
+  if(shortened)targetLen=durTotal;
   var sents=sentencesOf(words);
   var cands=[],seen={};
   function addCand(start,end,penalty){
     start=clamp(start,0,Math.max(0,durTotal-1));
     end=clamp(end,start+1,durTotal);
-    if(end-start<Math.min(effMin,durTotal)*0.82)return;
+    /* Respetar el rango elegido (tolerancia de medio segundo por el
+       ajuste al inicio de la primera palabra). Nada de clips de
+       16 s cuando se pidieron 28–48. */
+    if(end-start<effMin-0.6||end-start>effMax+0.6)return;
     var inside=words.filter(function(w){return w.end>start&&w.start<end});
     if(inside.length<3&&durTotal>15)return;
     /* Inicio efectivo: un pelín ANTES de la primera palabra que se oye,
@@ -909,8 +990,8 @@ function pickClips(words){
   for(var i=0;i<sents.length;i++){
     for(var j=i;j<sents.length;j++){
       var d=sents[j].end-sents[i].start;
-      if(d>effMax+2)break;
-      if(d>=effMin*0.82)addCand(sents[i].start-0.15,sents[j].end+0.3,0);
+      if(d>effMax+0.3)break;
+      if(d>=effMin-0.45)addCand(sents[i].start-0.15,sents[j].end+0.3,0);
     }
   }
   /* 2) ventanas por palabras: inicios de frase/pausa + rejilla de apoyo */
@@ -925,22 +1006,23 @@ function pickClips(words){
     var prev=words[idx-1];
     if(idx===0||/[.!?…]$/.test(prev.w)||w.start-prev.end>0.45)addStart(w.start-0.1,0);
   });
-  var step=want>1?clamp((durTotal-effMin)/(want-1)/2,2,4):4;
+  var step=want>1?clamp((durTotal-effMin)/(want-1)/2,1,4):4;
   for(var gt=speechStart;gt<=durTotal-effMin+0.01;gt+=step)addStart(gt,1.5);
-  addStart(speechStart,0);
+  addStart(Math.min(speechStart,Math.max(0,durTotal-effMin)),0);
   addStart(durTotal-effMin,1.5);
   starts.forEach(function(st){
     [effMin,targetLen,effMax].forEach(function(len){addCand(st.t,st.t+len,st.pen)});
     sents.forEach(function(sent){
       var dd=sent.end-st.t;
-      if(dd>=effMin*0.82&&dd<=effMax+2)addCand(st.t,sent.end+0.3,st.pen);
+      if(dd>=effMin-0.45&&dd<=effMax+0.3)addCand(st.t,sent.end+0.3,st.pen);
     });
   });
-  if(!cands.length)addCand(0,durTotal,0);
-  if(!cands.length)
-    cands.push({start:0,end:durTotal,penalty:0,phrases:sents,
-      text:words.map(function(w){return w.w}).join(" "),
+  if(!cands.length){
+    var fbStart=clamp(speechStart-0.1,0,Math.max(0,durTotal-targetLen));
+    cands.push({start:fbStart,end:Math.min(durTotal,fbStart+targetLen),penalty:0,
+      phrases:sents,text:words.map(function(w){return w.w}).join(" "),
       firstText:"",lastText:""});
+  }
   /* puntuación (gancho, energía, cierre, densidad, duración) */
   cands.forEach(function(c){
     var dur=c.end-c.start;
@@ -958,8 +1040,13 @@ function pickClips(words){
       - (c.penalty||0),5,99));
     c.set={};c.text.split(/\s+/).forEach(function(w){var k=cleanWord(w);
       if(k.length>2&&!STOP[k])c.set[k]=1});
+    /* Si se piden tantos clips que solo caben pegados al mínimo,
+       un clip largo bloquea a dos: penalizarlo al elegir (el
+       «Gancho» mostrado no cambia). */
+    var tight=want>1&&targetLen<effMin+(effMax-effMin)*0.4-0.5;
+    c.pickScore=c.score-(tight?Math.max(0,dur-targetLen)*2.2:0);
   });
-  cands.sort(function(a,b){return b.score-a.score});
+  cands.sort(function(a,b){return b.pickScore-a.pickScore});
   function ovRatio(c,o){
     return Math.max(0,Math.min(c.end,o.end)-Math.max(c.start,o.start))/
       Math.min(c.end-c.start,o.end-o.start);
@@ -980,98 +1067,189 @@ function pickClips(words){
     }
     return chosen;
   }
-  /* reparto por todo el vídeo: un clip por zona, inicios bien separados */
-  function spacedPick(){
+  /* Reparto por zonas con la MISMA regla dura: ningún par de clips
+     se solapa más del 25 % del más corto. Sin pasadas de relajación
+     que metan clips repetidos para llegar al número pedido. */
+  var OV_MAX=0.25;
+  function fits(c,chosen,jacMax){
+    for(var m=0;m<chosen.length;m++)
+      if(ovRatio(c,chosen[m])>OV_MAX||jaccard(c,chosen[m])>=jacMax)return false;
+    return true;
+  }
+  function spacedPick(jacMax){
     if(want<=1)return cands.slice(0,1);
-    var lo=speechStart,hi=Math.max(lo,durTotal-effMin);
-    var spacing=(hi-lo)/(want-1);
-    var minSep=Math.min(8,Math.max(2,spacing*0.8));
-    var effWant=Math.min(want,Math.floor((hi-lo)/minSep)+1);
-    if(effWant<want){
-      spacing=(hi-lo)/Math.max(1,effWant-1);
-      minSep=Math.min(8,Math.max(2,spacing*0.8));
-    }
-    var chosen=[];
-    for(var n=0;n<effWant;n++){
-      var target=lo+spacing*n,best=null;
-      /* primero cerca de su zona (para no bloquear la siguiente); si no hay, donde sea */
-      [{behind:Math.max(spacing*0.65,Math.min(3,spacing)),ahead:spacing*0.4},
-       {behind:1e9,ahead:1e9}].forEach(function(win){
-        if(best)return;
-        var bestVal=-1e9;
-        cands.forEach(function(c){
-          var dist=Math.abs(c.start-target);
-          if(target-c.start>win.behind||c.start-target>win.ahead)return;
-          if(c.start>hi-(effWant-1-n)*minSep+0.01)return; /* deja sitio a los demás */
-          for(var m=0;m<chosen.length;m++)
-            if(Math.abs(c.start-chosen[m].start)<minSep)return;
-          var val=c.score-dist*2.6;
-          if(val>bestVal){bestVal=val;best=c}
-        });
+    var lo=0,hi=Math.max(0,durTotal-targetLen);
+    var spacing=hi/(want-1),chosen=[];
+    for(var n=0;n<want;n++){
+      var target=lo+spacing*n,best=null,bestVal=-1e9;
+      cands.forEach(function(c){
+        if(chosen.indexOf(c)>-1||!fits(c,chosen,jacMax))return;
+        /* deja sitio a los clips que faltan por colocar */
+        if(c.start>hi-(want-1-n)*0.77*effMin+0.01)return;
+        var val=c.pickScore-Math.abs(c.start-target)*2.2;
+        if(n<want-1)val-=Math.max(0,c.end-(target+spacing+0.25*(c.end-c.start)))*1.4;
+        if(val>bestVal){bestVal=val;best=c}
       });
       if(best)chosen.push(best);
     }
     return chosen;
   }
-  /* pasadas de relajación hasta llegar al número pedido */
-  var chosen=greedy(0.20,0.45);
-  if(chosen.length<want){
-    var g2=greedy(0.45,0.65);
-    if(g2.length>chosen.length)chosen=g2;
+  function totalScore(list){
+    return list.reduce(function(sum,c){return sum+c.pickScore},0);
   }
-  if(chosen.length<want){
-    var sp=spacedPick();
-    if(sp.length>chosen.length)chosen=sp;
-  }
-  if(chosen.length<want){
-    var minSep2=Math.min(8,Math.max(2,(durTotal-effMin)/Math.max(1,want-1)*0.8));
-    for(var k2=0;k2<cands.length&&chosen.length<want;k2++){
-      var c2=cands[k2],ok2=chosen.indexOf(c2)<0;
-      for(var m2=0;m2<chosen.length&&ok2;m2++)
-        if(Math.abs(c2.start-chosen[m2].start)<minSep2)ok2=false;
-      if(ok2)chosen.push(c2);
+  /* Empaquetado por inicio: recorre el vídeo en orden y coge todo
+     clip decente que quepa sin solaparse; es la pasada que más
+     clips distintos mete cuando el vídeo va justo. */
+  function packByStart(jacMax,minScore){
+    var byStart=cands.slice().sort(function(a,b){
+      return a.start-b.start||b.pickScore-a.pickScore});
+    var chosen=[];
+    for(var k=0;k<byStart.length&&chosen.length<want;k++){
+      var c=byStart[k];
+      if(c.pickScore<minScore)continue;
+      if(fits(c,chosen,jacMax))chosen.push(c);
     }
+    return chosen;
   }
-  chosen.sort(function(a,b){return b.score-a.score});
-  if(chosen.length<want)
-    state.clipNote="⚠️ Solo salieron "+chosen.length+" de "+want+" clips: el vídeo ("+
-      fmt(durTotal)+") es demasiado corto o no tiene suficiente habla distinta para "+
-      want+" clips de al menos ~12 s con inicios diferentes. Pide menos clips o usa un vídeo más largo.";
-  else if(maxMode)
-    state.clipNote="⭐ Modo máximos posibles: "+chosen.length+" clips distintos de unos "+
-      Math.round(targetLen)+" s en un vídeo de "+fmt(durTotal)+".";
-  else if(shortened)
-    state.clipNote="ℹ️ Como pediste "+want+" clips en un vídeo de "+fmt(durTotal)+
-      ", los hice más cortos (unos "+Math.round(targetLen)+
-      " s) para que salgan todos con inicios distintos.";
+  function better(a,b){
+    if(a.length!==b.length)return a.length>b.length?a:b;
+    return totalScore(a)>=totalScore(b)?a:b;
+  }
+  function bestOf(jacMax){
+    var best=better(greedy(OV_MAX,jacMax),spacedPick(jacMax));
+    [55,45,35,0].forEach(function(ms){
+      best=better(best,packByStart(jacMax,ms))});
+    return best;
+  }
+  var chosen=bestOf(0.6);
+  if(chosen.length<want){
+    /* Solo se relaja la similitud de TEXTO (estribillos que se
+       repiten en momentos distintos), nunca el solape en el tiempo. */
+    chosen=better(chosen,bestOf(0.85));
+  }
   /* Alineación final del inicio: cada clip nace 0,15 s antes de la
      primera palabra que se oye en él (ni a mitad de palabra, ni con
      segundos de silencio/frase anterior delante). Si el inicio se
      mueve hacia adelante, el fin se mueve igual para conservar la
-     duración, sin salir del vídeo. */
+     duración, sin salir del vídeo ni del rango elegido. */
   chosen.forEach(function(c){
     var first=null,firstIdx=-1;
     for(var wi=0;wi<words.length;wi++)
       if(words[wi].end>c.start&&words[wi].start<c.end){first=words[wi];firstIdx=wi;break}
-    if(!first)return;
-    var prev=firstIdx>0?words[firstIdx-1]:null;
-    var floor=prev?Math.min(prev.end,first.start):0;
-    var target=clamp(Math.max(first.start-0.15,floor),0,first.start);
-    var delta=target-c.start;
-    if(Math.abs(delta)>0.03){
-      c.start=target;
-      if(delta>0)c.end=Math.min(durTotal,c.end+delta);
-      if(c.end-c.start<2)c.end=Math.min(durTotal,c.start+Math.min(effMin,durTotal));
+    if(first){
+      var prev=firstIdx>0?words[firstIdx-1]:null;
+      var floor=prev?Math.min(prev.end,first.start):0;
+      var target=clamp(Math.max(first.start-0.15,floor),0,first.start);
+      var delta=target-c.start;
+      if(Math.abs(delta)>0.03){
+        c.start=target;
+        if(delta>0)c.end=Math.min(durTotal,c.end+delta);
+      }
     }
+    if(c.end-c.start>effMax+0.6)c.end=c.start+effMax;
+    if(c.end-c.start<effMin-0.6)
+      c.end=Math.min(durTotal,c.start+effMin);
+    if(c.end-c.start<effMin-0.6&&c.start>0)
+      c.start=Math.max(0,c.end-effMin);
   });
+  /* Garantía final tras alinear: si algún par supera el 25 % de
+     solape, fuera el de menor gancho. Mejor menos y distintos. */
+  chosen.sort(function(a,b){return b.score-a.score});
+  var distinct=[];
   chosen.forEach(function(c){
-    var best=c.phrases[0],bs=-1;
-    c.phrases.forEach(function(ph){var h=hookScore(ph.text);if(h>bs){bs=h;best=ph}});
-    var phrase=(best?best.text:c.text).replace(/\s+/g," ").trim();
-    var pw=phrase.split(" ");
-    if(pw.length>9)phrase=pw.slice(0,9).join(" ")+"…";
-    phrase=phrase.charAt(0).toUpperCase()+phrase.slice(1);
-    c.hook=phrase;
+    var ok=true;
+    for(var m=0;m<distinct.length;m++)
+      if(ovRatio(c,distinct[m])>OV_MAX){ok=false;break}
+    if(ok)distinct.push(c);
+  });
+  chosen=distinct;
+  /* Nota veraz: cuántos, de qué duración real y por qué no más. */
+  var durs=chosen.map(function(c){return c.end-c.start});
+  var durTxt=durs.length
+    ?(Math.round(Math.min.apply(null,durs))===Math.round(Math.max.apply(null,durs))
+      ?"de "+Math.round(durs[0])+" s"
+      :"de "+Math.round(Math.min.apply(null,durs))+"–"+
+        Math.round(Math.max.apply(null,durs))+" s")
+    :"";
+  var nTxt=chosen.length===1?"1 clip distinto":chosen.length+" clips distintos";
+  if(shortened)
+    state.clipNote="ℹ️ Tu vídeo dura "+fmt(durTotal)+", menos que el mínimo de "+
+      origMin+" s que elegiste, así que sale 1 clip acortado a todo el vídeo ("+
+      Math.round(durTotal)+" s). Con un vídeo más largo saldrían más.";
+  else if(!maxMode&&chosen.length<requested)
+    state.clipNote="⚠️ Solo salieron "+chosen.length+" de "+requested+
+      " clips distintos "+durTxt+": en un vídeo de "+fmt(durTotal)+" no caben "+
+      requested+" clips de "+origMin+"–"+origMax+" s sin repetirse (se solaparían). "+
+      "Prefiero darte "+(chosen.length===1?"1 distinto":chosen.length+" distintos")+" que clips repetidos o cortados. "+
+      "Elige clips más cortos o un vídeo más largo para sacar más.";
+  else if(maxMode&&chosen.length<want)
+    state.clipNote="⭐ Modo máximos posibles: "+nTxt+" "+
+      durTxt+" en un vídeo de "+fmt(durTotal)+
+      ". No salieron más sin repetirse ni salir del rango "+origMin+"–"+origMax+
+      " s; con clips más cortos saldrían más.";
+  else if(maxMode)
+    state.clipNote="⭐ Modo máximos posibles: "+nTxt+" "+
+      durTxt+" en un vídeo de "+fmt(durTotal)+", sin solaparse. "+
+      (capacity>15?"Es el tope de 15 por tanda."
+        :"Es lo máximo que cabe con clips de "+origMin+"–"+origMax+
+         " s; con clips más cortos saldrían más.");
+  else
+    state.clipNote="ℹ️ "+nTxt+" "+durTxt+
+      ", sin solaparse, dentro del rango "+origMin+"–"+origMax+" s que elegiste.";
+  /* Frases gancho con sentido: mínimo 4 palabras, nunca repetidas
+     entre clips del mismo vídeo; si no hay frase buena, una genérica
+     editable distinta para cada clip. */
+  var GENERIC_HOOKS=["Esto tienes que verlo hasta el final",
+    "Espera al final, merece la pena","Lo que dice aquí es clave",
+    "Este momento lo dice todo","No te pierdas esta parte",
+    "Aquí viene lo bueno, escucha bien","Esto cambia todo, mira bien",
+    "La parte que todos van a comentar","Escucha esto con mucha atención",
+    "Aquí está la clave de todo","Esto no te lo esperabas",
+    "Mira lo que pasa en este momento","La frase que lo resume todo",
+    "Quédate, que viene lo mejor","Esto hay que escucharlo dos veces"];
+  var usedHooks={};
+  function hookKey(t){
+    return t.toLowerCase().replace(/[^\p{L}\p{N} ]/gu,"").replace(/\s+/g," ").trim();
+  }
+  function usableHook(text){
+    var t=(text||"").replace(/\s+/g," ").trim();
+    var pw=t.split(" ").filter(Boolean);
+    if(pw.length<4)return null;
+    var distinct={},content=0;
+    pw.forEach(function(w){var k=cleanWord(w);
+      if(k&&!distinct[k]){distinct[k]=1;if(k.length>2&&!STOP[k])content++}});
+    if(content<2)return null; /* «no no no no» no es un gancho */
+    if(pw.length>9)t=pw.slice(0,9).join(" ")+"…";
+    t=t.charAt(0).toUpperCase()+t.slice(1);
+    if(usedHooks[hookKey(t)])return null;
+    return t;
+  }
+  chosen.forEach(function(c,ci){
+    var options=[];
+    (c.phrases||[]).forEach(function(ph){
+      options.push({text:ph.text,score:hookScore(ph.text)})});
+    /* ventanas de 5–9 palabras desde inicios de frase, por si las
+       frases enteras son cortas («El») o ya están usadas */
+    var inside=words.filter(function(w){return w.end>c.start&&w.start<c.end});
+    for(var wi=0;wi<inside.length;wi++){
+      var prevW=inside[wi-1];
+      if(wi>0&&!/[.!?…]$/.test(prevW.w)&&inside[wi].start-prevW.end<=0.45)continue;
+      [9,7,5].forEach(function(len){
+        if(wi+len<=inside.length)
+          options.push({text:inside.slice(wi,wi+len).map(function(w){return w.w}).join(" "),
+            score:hookScore(inside.slice(wi,wi+len).map(function(w){return w.w}).join(" "))-1});
+      });
+    }
+    options.sort(function(a,b){return b.score-a.score});
+    var hook=null;
+    for(var oi=0;oi<options.length&&!hook;oi++)hook=usableHook(options[oi].text);
+    if(!hook){
+      for(var gi=0;gi<GENERIC_HOOKS.length&&!hook;gi++)
+        hook=usableHook(GENERIC_HOOKS[(gi+ci)%GENERIC_HOOKS.length]);
+    }
+    if(!hook)hook="Parte "+(ci+1)+": esto tienes que verlo";
+    usedHooks[hookKey(hook)]=1;
+    c.hook=hook;
     var freq={};
     c.text.split(/\s+/).forEach(function(w){var key=cleanWord(w);
       if(key.length>3&&!STOP[key])freq[key]=(freq[key]||0)+1});
@@ -1102,11 +1280,29 @@ function initFace(quiet){
     });
   }).then(function(det){
     state.detector=det;
-    $("faceNote").textContent="🎯 Siguiendo la cara de quien habla";
+    /* Todavía no se ha visto ninguna cara: no decir que la sigue. */
+    $("faceNote").textContent="🎯 Buscando la cara de quien habla…";
   }).catch(function(){
     state.detector=null;
     $("faceNote").textContent="Sin seguimiento de cara en este navegador: encuadre centrado (puedes moverlo con los controles).";
   });
+}
+function setFaceNote(){
+  var el=$("faceNote");if(!el)return;
+  var txt;
+  if(!$("tFace").checked)
+    txt="Seguimiento de cara apagado: encuadre centrado (puedes moverlo con los controles).";
+  else if(!state.detector)
+    txt=state.detectorTried
+      ?"Sin seguimiento de cara en este navegador: encuadre centrado (puedes moverlo con los controles)."
+      :"🎯 Buscando la cara de quien habla…";
+  else if(state.faces&&state.faces.length>=2&&state.split>8)
+    txt="🎯 Dos caras: pantalla dividida siguiendo a ambas";
+  else if(state.faces&&state.faces.length)
+    txt="🎯 Siguiendo la cara de quien habla";
+  else
+    txt="No detecto cara: encuadre centrado, ajústalo con los controles (Zoom / Mover encuadre).";
+  if(el.textContent!==txt)el.textContent=txt;
 }
 function detectFaces(now){runFaceDetection(now,false)}
 /* Detección forzada sobre el fotograma actual (vídeo pausado en el
@@ -1114,8 +1310,9 @@ function detectFaces(now){runFaceDetection(now,false)}
    suavizado desde el centro, para que el clip nazca ya encuadrado
    y no salte a los pocos segundos cuando el detector «calienta». */
 function forceDetectFace(){
-  if(!$("tFace").checked||video.readyState<2||!video.videoWidth)return false;
-  if(!state.detector)return false;
+  if(!$("tFace").checked||video.readyState<2||!video.videoWidth){
+    setFaceNote();return false}
+  if(!state.detector){setFaceNote();return false}
   var found=runFaceDetection(performance.now(),true);
   if(found&&state.face){
     state.smooth={x:state.face.cx,y:state.face.cy};
@@ -1152,7 +1349,7 @@ function runFaceDetection(now,force){
   }).filter(function(f){return f.w>0.04});
   state.prevFaces=faces;
   state.faces=faces;
-  if(!faces.length){state.split=Math.max(0,state.split-1);return false}
+  if(!faces.length){state.split=Math.max(0,state.split-1);setFaceNote();return false}
   var prev=state.face;
   faces.forEach(function(f){
     f.rank=f.area*3+f.move*0.06+(prev&&Math.abs(f.cx-prev.cx)<0.12?0.02:0);
@@ -1162,6 +1359,7 @@ function runFaceDetection(now,force){
   var big=faces.filter(function(f){return f.w>0.11});
   if(big.length>=2&&Math.abs(big[0].cx-big[1].cx)>0.25)state.split=Math.min(14,state.split+1);
   else state.split=Math.max(0,state.split-2);
+  setFaceNote();
   return true;
 }
 
@@ -1231,8 +1429,31 @@ function draw(){
   var clip=state.clips[state.sel],t=video.currentTime;
   /* frase gancho */
   if(clip&&$("tHook").checked&&clip.hook){
-    var fs=40*scale,font="900 "+fs+"px system-ui";
-    var lines=wrapText(clip.hook.toUpperCase(),W-110*scale,font).slice(0,3);
+    /* Gancho largo: primero encoger la fuente para que quepa entero
+       (hasta 3 líneas); si ni así cabe, recortar con «…» visible,
+       nunca cortar en silencio. */
+    var hookTxt=clip.hook.toUpperCase(),fs=40*scale,lines=null,font="";
+    while(fs>=24*scale){
+      font="900 "+fs+"px system-ui";
+      lines=wrapText(hookTxt,W-110*scale,font);
+      var widest=0;ctx.font=font;
+      lines.forEach(function(l){widest=Math.max(widest,ctx.measureText(l).width)});
+      if(lines.length<=3&&widest<=W-110*scale)break;
+      fs-=4*scale;
+    }
+    font="900 "+fs+"px system-ui";ctx.font=font;
+    if(lines.length>3){
+      lines=lines.slice(0,3);
+      var last=lines[2];
+      while(last.length>1&&ctx.measureText(last+"…").width>W-110*scale)
+        last=last.replace(/\s*\S+$/,"");
+      lines[2]=last+"…";
+    }
+    lines=lines.map(function(l){
+      while(l.length>1&&ctx.measureText(l).width>W-110*scale)
+        l=l.slice(0,-2)+"…";
+      return l;
+    });
     var lh=fs*1.18,boxH=lines.length*lh+30*scale;
     var maxW=0;ctx.font=font;
     lines.forEach(function(l){maxW=Math.max(maxW,ctx.measureText(l).width)});
@@ -1347,7 +1568,7 @@ function renderClips(){
   state.clips.forEach(function(c,i){
     var d=document.createElement("div");d.className="clip"+(i===state.sel?" sel":"");
     d.innerHTML=
-      '<div class="top"><h3>Clip '+(i+1)+' · '+fmt(c.start)+' – '+fmt(c.end)+'</h3><span class="score">Gancho '+c.score+'/100</span></div>'+
+      '<div class="top"><h3 class="ttl"></h3><span class="score">Gancho '+c.score+'/100</span></div>'+
       '<label class="f">Frase gancho (editable)<input type="text" class="hook"></label>'+
       '<p class="small mut frag" style="margin-top:8px"></p>'+
       '<div class="times"><label class="f">Inicio (seg)<input type="number" class="ini" step="0.5" min="0"></label>'+
@@ -1360,11 +1581,35 @@ function renderClips(){
     d.querySelector(".frag").textContent="“"+(c.text.length>220?c.text.slice(0,220)+"…":c.text)+"”";
     d.querySelector(".ini").value=c.start.toFixed(1);
     d.querySelector(".fin").value=c.end.toFixed(1);
+    function syncTitle(){
+      d.querySelector(".ttl").textContent="Clip "+(i+1)+" · "+fmt(c.start)+
+        " – "+fmt(c.end)+" · "+Math.round(c.end-c.start)+" s";
+    }
+    syncTitle();
     d.querySelector(".hook").addEventListener("input",function(e){c.hook=e.target.value});
-    d.querySelector(".ini").addEventListener("change",function(e){
-      c.start=clamp(parseFloat(e.target.value)||0,0,Math.max(0,c.end-2));e.target.value=c.start.toFixed(1);if(i===state.sel)renderCues(c)});
-    d.querySelector(".fin").addEventListener("change",function(e){
-      c.end=clamp(parseFloat(e.target.value)||c.end,c.start+2,state.duration||c.end);e.target.value=c.end.toFixed(1);if(i===state.sel)renderCues(c)});
+    d.querySelector(".hook").addEventListener("change",function(e){
+      if(!e.target.value.trim()){
+        c.hook="Esto tienes que verlo hasta el final";
+        e.target.value=c.hook;
+      }
+    });
+    /* Al cambiar inicio/fin: título en vivo y, si el valor se recorta
+       (p. ej. inicio más allá del fin), el campo muestra el valor
+       REAL aplicado, no el que se escribió y no se aplicó. */
+    function applyTime(which,input,rewrite){
+      var v=parseFloat(input.value);
+      if(isNaN(v)){if(rewrite)input.value=(which==="ini"?c.start:c.end).toFixed(1);return}
+      if(which==="ini")c.start=clamp(v,0,Math.max(0,c.end-2));
+      else c.end=clamp(v,c.start+2,state.duration||c.end);
+      if(rewrite)input.value=(which==="ini"?c.start:c.end).toFixed(1);
+      syncTitle();
+      if(i===state.sel)renderCues(c);
+    }
+    ["ini","fin"].forEach(function(which){
+      var input=d.querySelector("."+which);
+      input.addEventListener("input",function(){applyTime(which,input,false)});
+      input.addEventListener("change",function(){applyTime(which,input,true)});
+    });
     d.querySelector(".view").addEventListener("click",function(){selectClip(i,true)});
     d.querySelector(".copyd").addEventListener("click",function(e){
       c.desc=c.hook+"\n\n"+(c.desc.split("\n\n")[1]||"#clips #viral #parati");
@@ -1582,6 +1827,7 @@ function exportBlob(c,onProgress){
     video.muted=false;video.volume=1;video.playbackRate=1;
     return prepareAtClipStart(c);
   }).then(function(){
+    if(state.cancelExport)throw new Error("cancelado");
     draw();
     /* Ocultar el vídeo original mientras se graba (se sigue viendo
        la vista previa vertical): menos composición, menos desfase
@@ -1591,12 +1837,22 @@ function exportBlob(c,onProgress){
     var stream=canvas.captureStream(30);
     if(state.audioDest)state.audioDest.stream.getAudioTracks().forEach(function(tr){
       tr.enabled=true;stream.addTrack(tr)});
-    var mimes=["video/mp4;codecs=avc1.640028,mp4a.40.2","video/mp4",
-      "video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm"];
+    /* Preferir H.264/AAC de verdad (lo que TikTok y casi todo
+       reproductor acepta). El «video/mp4» a secas va el último:
+       en algunos navegadores esconde VP9/Opus dentro de un .mp4
+       que luego se rechaza; antes que eso, WebM honesto. */
+    var mimes=['video/mp4;codecs="avc1.640028,mp4a.40.2"',
+      'video/mp4;codecs="avc1.42E01E,mp4a.40.2"',
+      "video/mp4;codecs=avc1,mp4a",
+      "video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm",
+      "video/mp4"];
     var mime="";
-    for(var i=0;i<mimes.length;i++)if(MediaRecorder.isTypeSupported(mimes[i])){mime=mimes[i];break}
+    for(var i=0;i<mimes.length;i++)
+      if(MediaRecorder.isTypeSupported(mimes[i])){mime=mimes[i];break}
     var rec=new MediaRecorder(stream,{mimeType:mime||undefined,
       videoBitsPerSecond:res>=1080?10000000:5000000,audioBitsPerSecond:160000});
+    /* El mime REAL del grabador manda para el tipo y la extensión. */
+    var realMime=rec.mimeType||mime||"video/webm";
     var chunks=[],dur=c.end-c.start,cancelled=false,settled=false;
     rec.ondataavailable=function(e){if(e.data.size)chunks.push(e.data)};
     return new Promise(function(resolve,reject){
@@ -1612,7 +1868,7 @@ function exportBlob(c,onProgress){
         if(cancelled)reject(new Error("cancelado"));
         else if(!chunks.length)
           reject(new Error("La grabación salió vacía. Vuelve a pulsar «Descargar este clip» con la pestaña visible."));
-        else resolve(new Blob(chunks,{type:mime||"video/webm"}));
+        else resolve(new Blob(chunks,{type:realMime}));
       };
       rec.onerror=function(e){
         if(settled)return;settled=true;
@@ -1650,18 +1906,32 @@ function exportBlob(c,onProgress){
   }).catch(function(e){restoreVideo();throw e});
 }
 function clipFileName(c,i,blob){
-  var ext=blob&&blob.type.indexOf("mp4")>-1?"mp4":"webm";
+  /* La extensión dice la verdad: VP9/VP8/Opus o WebM → .webm,
+     aunque el contenedor dijera mp4; solo H.264/AAC → .mp4. */
+  var t=(blob&&blob.type||"").toLowerCase();
+  var ext=/vp9|vp8|opus|webm/.test(t)?"webm":(t.indexOf("mp4")>-1?"mp4":"webm");
   return "clip-"+(i+1<10?"0":"")+(i+1)+"-"+fmt(c.start).replace(":","m")+"s."+ext;
 }
 function exportClip(c,outEl,btn){
   if(state.exporting)return;
-  showError("");state.exporting=true;acquireWakeLock();state.cancelExport=false;btn.disabled=true;
+  showError("");state.exporting=true;acquireWakeLock();state.cancelExport=false;
+  refreshBusyButtons();
   var idx=state.clips.indexOf(c);
   setStatus("Exportando tu clip en tiempo real ("+Math.round(c.end-c.start)+
     " s). Mantén esta pestaña abierta y visible…",null);
-  outEl.innerHTML='<span class="small mut">Grabando… 0%</span>';
+  /* Progreso + botón Cancelar también en el clip suelto (antes solo
+     el ZIP se podía cancelar). */
+  outEl.innerHTML='<span class="small mut prog">Grabando… 0%</span> '+
+    '<button class="ghost mini cancelOne">✕ Cancelar</button>';
+  var progEl=outEl.querySelector(".prog"),cancelBtn=outEl.querySelector(".cancelOne");
+  cancelBtn.addEventListener("click",function(){
+    state.cancelExport=true;
+    cancelBtn.disabled=true;cancelBtn.textContent="Cancelando…";
+    progEl.textContent="Cancelando la exportación…";
+  });
   exportBlob(c,function(pr){
-    outEl.innerHTML='<span class="small mut">Grabando… '+Math.round(pr*100)+'%</span>';
+    if(progEl&&!state.cancelExport)
+      progEl.textContent="Grabando… "+Math.round(pr*100)+"%";
   }).then(function(blob){
     var name=clipFileName(c,Math.max(0,idx),blob);
     var url=URL.createObjectURL(blob);
@@ -1680,8 +1950,18 @@ function exportClip(c,outEl,btn){
     a.click();
     setStatus("✅ Clip exportado. Ya puedes subirlo a TikTok, Reels o Shorts.",100);
   }).catch(function(e){
-    showError("No pude descargar el clip: "+(e&&e.message||e)+"\nPrueba en Chrome, con la pestaña visible, y vuelve a pulsar «Descargar este clip».");
-  }).then(function(){state.exporting=false;releaseWakeLock();btn.disabled=false;clearLeftTabWarning()});
+    if(state.cancelExport||(e&&e.message==="cancelado")){
+      outEl.innerHTML='<span class="small mut">Exportación cancelada. '+
+        'No se ha descargado nada; pulsa «Descargar este clip» cuando quieras reintentarlo.</span>';
+      setStatus("Exportación cancelada. Puedes reintentarlo cuando quieras.",null);
+    }else{
+      outEl.innerHTML="";
+      showError("No pude descargar el clip: "+(e&&e.message||e)+"\nPrueba en Chrome, con la pestaña visible, y vuelve a pulsar «Descargar este clip».");
+    }
+  }).then(function(){
+    state.exporting=false;state.cancelExport=false;releaseWakeLock();
+    refreshBusyButtons();clearLeftTabWarning();
+  });
 }
 function descriptionsTxt(){
   return state.clips.map(function(c,i){
@@ -1699,13 +1979,15 @@ function downloadAll(){
   if(state.exporting||!state.clips.length)return;
   showError("");
   state.exporting=true;state.cancelExport=false;acquireWakeLock();
+  refreshBusyButtons();
   var btn=$("dlAll"),cancelBtn=$("cancelAll"),prog=$("allProg");
-  btn.disabled=true;cancelBtn.classList.remove("hide");
+  cancelBtn.classList.remove("hide");
   cancelBtn.disabled=false;cancelBtn.textContent="✕ Cancelar";
   var total=state.clips.length,files=[];
   var zip=window.JSZip?new window.JSZip():null;
   function cleanup(){
-    state.exporting=false;releaseWakeLock();btn.disabled=false;clearLeftTabWarning();
+    state.exporting=false;state.cancelExport=false;releaseWakeLock();
+    refreshBusyButtons();clearLeftTabWarning();
     cancelBtn.classList.add("hide");
   }
   function finishLoose(){
@@ -1732,9 +2014,14 @@ function downloadAll(){
     zip.generateAsync({type:"blob",compression:"STORE"},function(meta){
       prog.textContent="Empaquetando el ZIP… "+Math.round(meta.percent)+"%";
     }).then(function(blob){
+      if(state.cancelExport){
+        prog.textContent="Exportación cancelada. No se ha descargado el ZIP; pulsa otra vez cuando quieras.";
+        setStatus("Exportación cancelada.",null);
+        cleanup();return;
+      }
       downloadBlob(blob,"mis-clips.zip");
       prog.textContent="✅ ZIP descargado con "+total+
-        " clips y el archivo de frases y descripciones. ¡A publicar!";
+        (total===1?" clip":" clips")+" y el archivo de frases y descripciones. ¡A publicar!";
       setStatus("✅ ¡Todos los clips descargados en un ZIP!",100);
       cleanup();
     }).catch(function(){finishLoose()});
@@ -1781,6 +2068,10 @@ $("quality").addEventListener("change",function(){
     v==="small"?"Máxima descarga unos 250 MB y solo va bien en ordenador potente con gráfica compatible. En móvil o sin esa gráfica, al analizar bajará sola a Buena para no quedarse cargando.":
     v==="tiny"?"Rápida descarga poco y va en móviles flojos, pero puede escribir peor. Si falla alguna palabra, prueba Buena.":
     "Buena transcribe bien y no se queda cargando. Es la recomendada para casi todos los vídeos.";
+  checkSettingsChanged();
+});
+["nclips","dur"].forEach(function(id){
+  $(id).addEventListener("change",checkSettingsChanged);
 });
 $("cancelAnalysis").addEventListener("click",function(){
   if(!state.analysing)return;
@@ -1792,7 +2083,7 @@ $("cancelAnalysis").addEventListener("click",function(){
 
 /* ---------- análisis principal ---------- */
 $("go").addEventListener("click",function(){
-  if(!state.file||state.exporting)return;
+  if(!state.file||state.exporting||state.analysing)return;
   if($("vtype").value==="cancion"&&$("lyrics").value.trim().length<10){
     $("lyricsBox").open=true;
     showError("🎵 Elegiste modo Canción pero no pegaste la letra. Sin letra, una canción no se transcribe bien. Pega la letra en el cuadro de arriba o cambia el tipo de vídeo a «Voz hablada».");
@@ -1800,8 +2091,10 @@ $("go").addEventListener("click",function(){
     $("lyrics").focus();
     return;
   }
-  showError("");$("go").disabled=true;
-  state.analysing=true;state.cancelled=false;
+  showError("");
+  state.analysing=true;state.cancelled=false;state.modelPhase="loading";
+  refreshBusyButtons();
+  $("settingsNote").style.display="none";
   $("cancelAnalysis").classList.remove("hide");
   acquireWakeLock();startElapsed();
   var MODELS={tiny:"onnx-community/whisper-tiny_timestamped",
@@ -1863,6 +2156,8 @@ $("go").addEventListener("click",function(){
     $("transcript").value=state.words.map(function(w){return w.w}).join(" ");
     $("results").classList.remove("hide");
     renderClips();
+    state.generatedSettings=settingsSnapshot();
+    $("settingsNote").style.display="none";
     selectClip(0,false);
     var note=$("clipNote");
     note.textContent=state.clipNote||"";
@@ -1881,7 +2176,7 @@ $("go").addEventListener("click",function(){
     state.analysing=false;state.cancelled=false;state.cancelCurrent=null;clearLeftTabWarning();
     $("cancelAnalysis").classList.add("hide");
     stopElapsed();releaseWakeLock();
-    $("go").disabled=false;
+    refreshBusyButtons();
   });
 });
 
@@ -1915,14 +2210,36 @@ function syncLabels(){
 }
 ["rSize","rH","rZoom","rX"].forEach(function(id){$(id).addEventListener("input",syncLabels)});
 syncLabels();
+var lastRes=$("res").value;
 $("res").addEventListener("change",function(){
-  var r=+$("res").value;canvas.width=r;canvas.height=r*16/9;
+  /* Cambiar la resolución a mitad de exportación borra el canvas
+     que se está grabando: se bloquea y se deja como estaba. */
+  if(state.exporting){
+    $("res").value=lastRes;
+    showError("⏳ Espera a que termine la exportación para cambiar la calidad de exportación.");
+    return;
+  }
+  lastRes=$("res").value;
+  var r=+$("res").value;canvas.width=r;canvas.height=r*16/9;draw();
 });
 $("tFace").addEventListener("change",function(){
   if($("tFace").checked&&!state.detector){state.detectorTried=false;initFace()}
+  setFaceNote();
 });
-$("copyTr").addEventListener("click",function(e){copyText($("transcript").value,e.target)});
+$("copyTr").addEventListener("click",function(e){
+  if(!$("transcript").value.trim()){
+    showError("Todavía no hay transcripción que copiar: analiza primero un vídeo con voz.");
+    return;
+  }
+  copyText($("transcript").value,e.target);
+});
 $("dlSrt").addEventListener("click",function(){
+  var hasSubs=state.captions.some(function(c){return c.words&&c.words.length});
+  if(!hasSubs){
+    showError("Todavía no hay subtítulos para descargar: analiza primero un vídeo con voz "+
+      "(o pega la letra en modo Canción) y luego descarga el .srt. No te descargo un archivo vacío.");
+    return;
+  }
   function ts(s){var h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;
     return [h,m].map(function(v){return String(v).padStart(2,"0")}).join(":")+":"+
       x.toFixed(3).padStart(6,"0").replace(".",",")}

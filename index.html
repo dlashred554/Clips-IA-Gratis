@@ -893,7 +893,7 @@ function alignLyrics(text,whisperWords){
 }
 
 /* ---------- elección de clips ---------- */
-var HOOK=["secreto","error","nunca","siempre","cómo","como","por qué","porque","nadie","todos","verdad","mentira","gratis","dinero","viral","increíble","increible","cuidado","ojo","espera","mira","escucha","problema","solución","solucion","truco","clave","importante","peor","mejor","primero","último","ultimo","jamás","jamas","prohibido","gratis","millones","fracaso","éxito","exito","miedo","vergüenza","locura","brutal","historia","recuerda","imagina","resulta","descubrí","descubri","aprendí","aprendi"];
+var HOOK=["secreto","error","nunca","siempre","cómo","como","por qué","porque","nadie","todos","verdad","mentira","gratis","dinero","viral","increíble","increible","cuidado","ojo","espera","mira","escucha","problema","solución","solucion","truco","clave","importante","peor","mejor","primero","último","ultimo","jamás","jamas","prohibido","millones","fracaso","éxito","exito","miedo","vergüenza","locura","brutal","historia","recuerda","imagina","resulta","descubrí","descubri","aprendí","aprendi"];
 var CLOSE=["así que","asi que","por eso","en resumen","al final","recuerda","nunca","siempre","eso es","y ya","punto","fin","gracias","sígueme","sigueme","comenta","comparte"];
 var STOP={de:1,la:1,el:1,en:1,y:1,a:1,los:1,del:1,se:1,las:1,por:1,un:1,para:1,con:1,no:1,una:1,su:1,al:1,lo:1,como:1,más:1,pero:1,sus:1,le:1,ya:1,o:1,este:1,sí:1,porque:1,esta:1,entre:1,cuando:1,muy:1,sin:1,sobre:1,también:1,me:1,hasta:1,hay:1,donde:1,quien:1,desde:1,todo:1,nos:1,durante:1,uno:1,ni:1,contra:1,ese:1,eso:1,mi:1,qué:1,que:1,es:1,son:1,fue:1,era:1,está:1,están:1,han:1,he:1,te:1,tu:1,si:1,bien:1,mal:1,cosa:1,cosas:1,vez:1,veces:1,gente:1,día:1,años:1};
 function cleanWord(w){return w.toLowerCase().replace(/[^\p{L}\p{N}áéíóúñü]/gu,"")}
@@ -912,13 +912,22 @@ function sentencesOf(words){
   });
   return out;
 }
+/* ¿Aparece h al principio de una palabra? Así «ojo» no salta con «rojo»
+   ni «mira» con «admira», pero «error» sigue valiendo para «errores». */
+function hasWordStart(t,h){
+  for(var i=t.indexOf(h);i>-1;i=t.indexOf(h,i+1))
+    if(i===0||!/[\p{L}\p{N}]/u.test(t.charAt(i-1)))return true;
+  return false;
+}
 function hookScore(text){
-  var t=" "+text.toLowerCase()+" ",s=0;
-  HOOK.forEach(function(h){if(t.indexOf(h)>-1)s+=2});
+  var t=text.toLowerCase(),s=0;
+  HOOK.forEach(function(h){if(hasWordStart(t,h))s+=2});
   if(text.indexOf("?")>-1)s+=5;
   if(text.indexOf("!")>-1)s+=3;
   if(/\d/.test(text))s+=4;
-  if(/^(cómo|como|por qué|qué|que|cuándo|cuando|dónde|donde|quién|quien)\b/i.test(text.trim()))s+=4;
+  /* Admite «¿» o «¡» delante. Sin \b: en JS no reconoce la «é» como letra
+     y «qué» / «por qué» no puntuaban nunca. */
+  if(/^[¿¡\s]*(cómo|como|por qué|qué|que|cuándo|cuando|dónde|donde|quién|quien)(?![\p{L}\p{N}])/iu.test(text))s+=4;
   return s;
 }
 function pickClips(words){
@@ -1028,7 +1037,7 @@ function pickClips(words){
     var dur=c.end-c.start;
     var hook=hookScore(c.firstText),interest=hookScore(c.text);
     var close=0,lt=c.lastText.toLowerCase();
-    CLOSE.forEach(function(h){if(lt.indexOf(h)>-1)close+=2});
+    CLOSE.forEach(function(h){if(hasWordStart(lt,h))close+=2});
     if(/[.!?…]$/.test(c.lastText.trim()))close+=3;
     var en=energyAt(c.start,c.end);
     var wc=c.text?c.text.split(/\s+/).length:0,density=wc/Math.max(1,dur);

@@ -262,7 +262,9 @@ function refreshBusyButtons(){
   $("go").disabled=busy||!state.file;
   $("dlSel").disabled=state.exporting;
   $("dlAll").disabled=state.exporting;
-  document.querySelectorAll(".clip .exp").forEach(function(b){
+  $("playBtn").disabled=state.exporting;
+  $("restartBtn").disabled=state.exporting;
+  document.querySelectorAll(".clip .exp,.clip .view").forEach(function(b){
     b.disabled=state.exporting});
 }
 /* Ajustes con los que se generaron los clips actuales: si luego se
@@ -1610,7 +1612,9 @@ function renderClips(){
       input.addEventListener("input",function(){applyTime(which,input,false)});
       input.addEventListener("change",function(){applyTime(which,input,true)});
     });
-    d.querySelector(".view").addEventListener("click",function(){selectClip(i,true)});
+    d.querySelector(".view").addEventListener("click",function(){
+      if(state.exporting)return;
+      selectClip(i,true)});
     d.querySelector(".copyd").addEventListener("click",function(e){
       c.desc=c.hook+"\n\n"+(c.desc.split("\n\n")[1]||"#clips #viral #parati");
       copyText(c.desc,e.target)});
@@ -1675,7 +1679,7 @@ function selectClip(i,play,skipPrepare){
   }
 }
 function playSelected(fromStart){
-  var c=state.clips[state.sel];if(!c||state.preparing)return;
+  var c=state.clips[state.sel];if(!c||state.preparing||state.exporting)return;
   var atStart=fromStart||video.currentTime<c.start+0.05||
     video.currentTime>=c.end-0.1;
   if(!atStart){
@@ -1704,11 +1708,12 @@ function playSelected(fromStart){
   });
 }
 $("playBtn").addEventListener("click",function(){
+  if(state.exporting)return;
   if(!video.paused){video.pause();state.playingClip=false;$("playBtn").textContent="▶ Ver clip"}
   else playSelected();
 });
 $("restartBtn").addEventListener("click",function(){
-  if(!state.clips[state.sel])return;
+  if(state.exporting||!state.clips[state.sel])return;
   playSelected(true);
 });
 video.addEventListener("pause",function(){if(!state.exporting)$("playBtn").textContent="▶ Ver clip"});
@@ -1816,10 +1821,13 @@ function exportBlob(c,onProgress){
   }
   draw();
   var prevMuted=video.muted,prevVolume=video.volume,prevRate=video.playbackRate;
-  var prevVis=null;
+  var prevVis=null,canvasTracks=[];
   function restoreVideo(){
     video.muted=prevMuted;video.volume=prevVolume;video.playbackRate=prevRate;
     if(prevVis!==null)video.style.visibility=prevVis;
+    /* Liberar solo la pista de captura del canvas (el audio se reutiliza). */
+    canvasTracks.forEach(function(tr){try{tr.stop()}catch(e){}});
+    canvasTracks=[];
   }
   /* 1) audio despierto y conectado; 2) fotograma inicial listo,
      cara fijada y subtítulo dibujado; 3) recién entonces grabar. */
@@ -1835,6 +1843,7 @@ function exportBlob(c,onProgress){
     prevVis=video.style.visibility;
     video.style.visibility="hidden";
     var stream=canvas.captureStream(30);
+    canvasTracks=stream.getVideoTracks();
     if(state.audioDest)state.audioDest.stream.getAudioTracks().forEach(function(tr){
       tr.enabled=true;stream.addTrack(tr)});
     /* Preferir H.264/AAC de verdad (lo que TikTok y casi todo

@@ -855,21 +855,30 @@ function alignLyrics(text,whisperWords){
   var avgDur=anchors.length>1
     ?clamp((last.end-first.start)/Math.max(1,last.i-first.i+1),0.18,0.8):0.4;
   var k;
-  for(k=first.i-1;k>=0;k--){
-    var e1=times[k+1].start-0.02;
-    times[k]={start:Math.max(0,e1-avgDur),end:Math.max(0.12,e1)};
+  /* Repartir las palabras previas a la primera ancla dentro de [0, first.start]
+     sin apelotonarlas en 0 ni empujar después el resto de la canción. */
+  if(first.i>0){
+    var preSpan=Math.min(first.start,first.i*(avgDur+0.02));
+    var preStart=Math.max(0,first.start-preSpan),preW=[],preTot=0;
+    for(k=0;k<first.i;k++){var pw=tokens[k].length+2;preW.push(pw);preTot+=pw}
+    var preCum=0;
+    for(k=0;k<first.i;k++){
+      var pst=preStart+preSpan*preCum/preTot;preCum+=preW[k];
+      times[k]={start:pst,end:preStart+preSpan*preCum/preTot};
+    }
   }
   for(var a2=0;a2<anchors.length-1;a2++){
     var A=anchors[a2],B=anchors[a2+1];
     var idxs=[];
     for(k=A.i+1;k<B.i;k++)idxs.push(k);
     if(!idxs.length)continue;
-    var t0=A.end,t1=Math.max(B.start,t0+idxs.length*0.12);
+    /* Encajar el tramo intermedio dentro de [A.end, B.start] sin desplazar B. */
+    var t0=A.end,t1=Math.max(B.start,t0);
     var ws=idxs.map(function(x){return tokens[x].length+2});
     var wt=ws.reduce(function(x,y){return x+y},0),cum2=0;
     idxs.forEach(function(x,xi){
       var st=t0+(t1-t0)*cum2/wt;cum2+=ws[xi];
-      times[x]={start:st,end:Math.max(st+0.12,t0+(t1-t0)*cum2/wt)};
+      times[x]={start:st,end:t0+(t1-t0)*cum2/wt};
     });
   }
   for(k=last.i+1;k<n;k++){
@@ -882,7 +891,7 @@ function alignLyrics(text,whisperWords){
   for(k=1;k<out.length;k++)
     if(out[k].start<out[k-1].end){
       out[k].start=out[k-1].end;
-      out[k].end=Math.max(out[k].end,out[k].start+0.12);
+      if(out[k].end<out[k].start)out[k].end=out[k].start;
     }
   if(state.duration)
     out.forEach(function(w){

@@ -105,7 +105,7 @@ footer{color:var(--mut);font-size:13.5px;text-align:center;margin-top:26px}
   <p class="alert" role="note">⚠️ <b>Aviso:</b> las canciones <b>SIN letra pegada</b> no se transcriben bien. Los vídeos normales de youtubers, streamers, podcast y entrevistas sí se transcriben bien. Si es una canción, elige el modo <b>«Canción»</b> y pega la letra. Y en todo: con voz clara y poco ruido de fondo sale mejor.</p>
   <span class="badge">100% gratis · sin registro · sin marca de agua</span>
   <h1>Tu vídeo entra.<br><span class="hl">Salen tus mejores clips.</span></h1>
-  <p class="mut" style="max-width:640px">La página analiza el vídeo completo, lo transcribe, saca los máximos clips posibles con más gancho (sin repetir), encuadra en vertical 9:16 siguiendo al personaje principal o en encuadre fijo, y pone subtítulos karaoke con su frase gancho, con la letra que tú mezcles para cada uno. Con el botón <b style="color:var(--txt)">«😲 Reacción»</b> puedes poner una persona reaccionando arriba del clip. <b style="color:var(--txt)">Todo pasa en tu dispositivo: el vídeo no se sube a ningún servidor.</b></p>
+  <p class="mut" style="max-width:640px">La página analiza el vídeo completo, lo transcribe, saca los máximos clips posibles con más gancho (sin repetirse bastante: como mucho comparten un 40 % entre dos clips, y casi siempre menos), encuadra en vertical 9:16 siguiendo al personaje principal o en encuadre fijo, y pone subtítulos karaoke con su frase gancho, con la letra que tú mezcles para cada uno. Con el botón <b style="color:var(--txt)">«😲 Reacción»</b> puedes poner una persona reaccionando arriba del clip. <b style="color:var(--txt)">Todo pasa en tu dispositivo: el vídeo no se sube a ningún servidor.</b></p>
 
   <section class="card">
     <div class="step"><div class="num">1</div><div><h2>Sube tu vídeo</h2><p class="mut small">MP4, MOV o WebM. La primera vez se descarga el modelo de transcripción (40–80 MB; la calidad Máxima, unos 250 MB y es para ordenador): mejor con wifi. Después queda guardado en el navegador.</p></div></div>
@@ -127,7 +127,7 @@ footer{color:var(--mut);font-size:13.5px;text-align:center;margin-top:26px}
       <label class="f">¿Cuántos clips?
         <select id="nclips"><option value="max" selected>Máximos posibles ⭐</option><option>3</option><option>5</option><option>7</option><option>10</option></select></label>
       <label class="f">Duración de cada clip
-        <select id="dur"><option value="18-35">Cortos · 18–35 s</option><option value="28-48" selected>Normales · 28–48 s</option><option value="40-65">Largos · 40–65 s</option></select><span class="small mut" style="display:block;margin-top:5px;font-weight:500">Se respeta este rango siempre que el vídeo lo permita; solo se acorta si el vídeo es más corto que el mínimo. Antes que clips repetidos o cortados, te entrego menos clips distintos y te lo aviso.</span></label>
+        <select id="dur"><option value="18-35">Cortos · 18–35 s</option><option value="28-48" selected>Normales · 28–48 s</option><option value="40-65">Largos · 40–65 s</option></select><span class="small mut" style="display:block;margin-top:5px;font-weight:500">Se respeta este rango siempre que el vídeo lo permita; solo se acorta si el vídeo es más corto que el mínimo. Un clip puede repetir un poco del anterior (máximo un 40 %, normalmente menos), pero nunca bastante: nada de clips casi iguales.</span></label>
       <label class="f">Calidad al exportar
         <select id="res"><option value="720" selected>720 × 1280 (ligero)</option><option value="1080">1080 × 1920 (máxima)</option></select></label>
     </div>
@@ -180,7 +180,7 @@ footer{color:var(--mut);font-size:13.5px;text-align:center;margin-top:26px}
   </section>
 
   <section class="card">
-    <div class="step"><div class="num">2</div><div><h2>Analizar y sacar los clips</h2><p class="mut small">Transcribe palabra a palabra, puntúa cada momento por gancho, energía de voz y cierre, y descarta los repetidos.</p></div></div>
+    <div class="step"><div class="num">2</div><div><h2>Analizar y sacar los clips</h2><p class="mut small">Transcribe palabra a palabra, puntúa cada momento por gancho, energía de voz y cierre, y reparte los clips por todo el vídeo: pueden repetirse un poco (máximo un 40 %), nunca bastante.</p></div></div>
     <p class="small mut mobileOnly" style="margin-top:12px">📱 No cierres ni bloquees el móvil mientras trabaja; puedes girarlo, pero déjalo en esta pestaña.</p>
     <p class="warn" id="qualityNote" role="status"></p>
     <p style="margin-top:14px"><button class="primary" id="go" disabled>✂️ Sacar mis clips</button>
@@ -1084,24 +1084,33 @@ function pickClips(words){
   /* Duración elegida = compromiso: se respeta el rango siempre que el
      vídeo lo permita. Solo se acorta si el vídeo entero dura menos
      que el mínimo elegido (y entonces sale 1 clip, avisando). Antes
-     que clips cortos o repetidos, se entregan menos clips distintos. */
+     que clips cortos o repetidos bastante, se entregan menos clips. */
   var shortened=durTotal<origMin;
   var effMin=shortened?Math.max(1,durTotal):origMin;
   var effMax=shortened?Math.max(1,durTotal):Math.min(origMax,durTotal);
   if(effMax<effMin)effMax=effMin;
-  /* Cuántos clips DISTINTOS caben: con solape máximo del 25 % entre
-     vecinos, los inicios deben separarse ≥ 0,77× la duración mínima
-     (0,75 teórico + margen para el ajuste al inicio de palabra). */
+  /* Cuántos clips caben repitiéndose solo un poco: se permite un
+     solape moderado de hasta el 40 % entre dos clips (nunca grande,
+     tipo empezar en el 1–9 y otro en el 4–15), prefiriendo siempre
+     el menor solape posible. El objetivo de «máximos» usa una
+     separación de 0,63× la duración mínima (solape típico de un
+     tercio); el límite duro con el 40 % es 0,60×. En 2:20 con
+     Normales (28 s) caben 7; en Cortos (18 s), 11. */
   var capacity=shortened?1
-    :1+Math.floor(Math.max(0,durTotal-effMin)/(0.77*effMin));
-  var want=Math.max(1,Math.min(requested,capacity,15));
+    :1+Math.floor(Math.max(0,durTotal-effMin)/(0.63*effMin));
+  var hardCapacity=shortened?1
+    :1+Math.floor(Math.max(0,durTotal-effMin)/(0.60*effMin));
+  var want=maxMode?Math.max(1,Math.min(capacity,15))
+    :Math.max(1,Math.min(requested,hardCapacity,15));
   /* Longitud objetivo: centro bajo del rango, y si se piden tantos
      que solo caben pegados al mínimo, objetivo = casi el mínimo
-     para que quepan sin solaparse más del 25 %. */
+     para que quepan con solape moderado y no grande. */
   var targetLen=effMin+(effMax-effMin)*0.4;
   if(want>1){
-    var fitLen=durTotal/(0.77*(want-1)+1);
+    var fitLen=durTotal/(0.63*(want-1)+1);
     targetLen=clamp(Math.min(targetLen,fitLen),effMin,effMax);
+    if(want>=capacity*0.85)
+      targetLen=clamp(Math.min(targetLen,effMin+0.3),effMin,effMax);
   }
   if(shortened)targetLen=durTotal;
   var sents=sentencesOf(words);
@@ -1157,10 +1166,21 @@ function pickClips(words){
     var prev=words[idx-1];
     if(idx===0||/[.!?…]$/.test(prev.w)||w.start-prev.end>0.45)addStart(w.start-0.1,0);
   });
-  var step=want>1?clamp((durTotal-effMin)/(want-1)/2,1,4):4;
+  var step=clamp(Math.max(durTotal/450,words.length/3000),1,6);
   for(var gt=speechStart;gt<=durTotal-effMin+0.01;gt+=step)addStart(gt,1.5);
   addStart(Math.min(speechStart,Math.max(0,durTotal-effMin)),0);
   addStart(durTotal-effMin,1.5);
+  /* Reparto uniforme: ventanas en las posiciones ideales para que
+     quepan `want` clips usando todo el vídeo. Son el reequilibrio
+     que rellena los huecos que dejan los inicios de frase. */
+  if(want>1){
+    var tileLen=clamp(targetLen,effMin,effMax);
+    for(var ti=0;ti<want;ti++){
+      var ideal=ti*Math.max(0,durTotal-tileLen)/(want-1);
+      addCand(ideal,ideal+tileLen,0.4);
+      addCand(ideal,ideal+effMin,0.4);
+    }
+  }
   starts.forEach(function(st){
     [effMin,targetLen,effMax].forEach(function(len){addCand(st.t,st.t+len,st.pen)});
     sents.forEach(function(sent){
@@ -1195,18 +1215,34 @@ function pickClips(words){
        un clip largo bloquea a dos: penalizarlo al elegir (el
        «Gancho» mostrado no cambia). */
     var tight=want>1&&targetLen<effMin+(effMax-effMin)*0.4-0.5;
-    c.pickScore=c.score-(tight?Math.max(0,dur-targetLen)*2.2:0);
+    var tightFactor=want>=capacity*0.85?4:2.2;
+    c.pickScore=c.score-(tight?Math.max(0,dur-targetLen)*tightFactor:0);
+    c.setKeys=Object.keys(c.set);c.setSize=c.setKeys.length;
   });
   cands.sort(function(a,b){return b.pickScore-a.pickScore});
+  /* Poda para que la selección no tarde: en cada tramo del vídeo se
+     quedan los mejores candidatos (cobertura completa para rellenar
+     huecos) y se descarta el resto. */
+  if(cands.length>900){
+    var bucketW=Math.max(5,durTotal/36),perBucket={},pruned=[];
+    cands.forEach(function(c){
+      var b=Math.floor(c.start/bucketW);
+      perBucket[b]=(perBucket[b]||0)+1;
+      if(perBucket[b]<=28)pruned.push(c);
+    });
+    cands=pruned;
+  }
+  var candsByStart=cands.slice().sort(function(a,b){
+    return a.start-b.start||b.pickScore-a.pickScore});
   function ovRatio(c,o){
     return Math.max(0,Math.min(c.end,o.end)-Math.max(c.start,o.start))/
       Math.min(c.end-c.start,o.end-o.start);
   }
   function jaccard(c,o){
-    var inter=0,union={};
-    Object.keys(c.set).forEach(function(x){union[x]=1;if(o.set[x])inter++});
-    Object.keys(o.set).forEach(function(x){union[x]=1});
-    return inter/Math.max(1,Object.keys(union).length);
+    var small=c.setSize<=o.setSize?c:o,big=small===c?o:c,inter=0;
+    for(var i=0;i<small.setKeys.length;i++)
+      if(big.set[small.setKeys[i]])inter++;
+    return inter/Math.max(1,c.setSize+o.setSize-inter);
   }
   function greedy(ovMax,jacMax){
     var chosen=[];
@@ -1218,25 +1254,28 @@ function pickClips(words){
     }
     return chosen;
   }
-  /* Reparto por zonas con la MISMA regla dura: ningún par de clips
-     se solapa más del 25 % del más corto. Sin pasadas de relajación
-     que metan clips repetidos para llegar al número pedido. */
-  var OV_MAX=0.25;
-  function fits(c,chosen,jacMax){
-    for(var m=0;m<chosen.length;m++)
-      if(ovRatio(c,chosen[m])>OV_MAX||jaccard(c,chosen[m])>=jacMax)return false;
+  /* Regla dura: ningún par de clips se solapa más del 40 % del más
+     corto (repetirse un poco sí; bastante, nunca). Se empieza
+     exigiendo menos solape (36 %) y solo se sube hacia el 40 % si
+     hace falta para que quepan los clips pedidos. */
+  var OV_MAX=0.40;
+  function fits(c,chosen,jacMax,ovMax){
+    for(var m=0;m<chosen.length;m++){
+      if(ovRatio(c,chosen[m])>(ovMax||OV_MAX))return false;
+      if(jacMax<2&&jaccard(c,chosen[m])>=jacMax)return false;
+    }
     return true;
   }
-  function spacedPick(jacMax){
+  function spacedPick(jacMax,ovMax){
     if(want<=1)return cands.slice(0,1);
     var lo=0,hi=Math.max(0,durTotal-targetLen);
     var spacing=hi/(want-1),chosen=[];
     for(var n=0;n<want;n++){
       var target=lo+spacing*n,best=null,bestVal=-1e9;
       cands.forEach(function(c){
-        if(chosen.indexOf(c)>-1||!fits(c,chosen,jacMax))return;
+        if(chosen.indexOf(c)>-1||!fits(c,chosen,jacMax,ovMax))return;
         /* deja sitio a los clips que faltan por colocar */
-        if(c.start>hi-(want-1-n)*0.77*effMin+0.01)return;
+        if(c.start>hi-(want-1-n)*0.63*effMin+0.01)return;
         var val=c.pickScore-Math.abs(c.start-target)*2.2;
         if(n<want-1)val-=Math.max(0,c.end-(target+spacing+0.25*(c.end-c.start)))*1.4;
         if(val>bestVal){bestVal=val;best=c}
@@ -1249,34 +1288,85 @@ function pickClips(words){
     return list.reduce(function(sum,c){return sum+c.pickScore},0);
   }
   /* Empaquetado por inicio: recorre el vídeo en orden y coge todo
-     clip decente que quepa sin solaparse; es la pasada que más
+     clip decente que quepa sin repetirse bastante; es la pasada que más
      clips distintos mete cuando el vídeo va justo. */
-  function packByStart(jacMax,minScore){
-    var byStart=cands.slice().sort(function(a,b){
-      return a.start-b.start||b.pickScore-a.pickScore});
+  function packByStart(jacMax,minScore,ovMax){
     var chosen=[];
-    for(var k=0;k<byStart.length&&chosen.length<want;k++){
-      var c=byStart[k];
+    for(var k=0;k<candsByStart.length&&chosen.length<want;k++){
+      var c=candsByStart[k];
       if(c.pickScore<minScore)continue;
-      if(fits(c,chosen,jacMax))chosen.push(c);
+      if(fits(c,chosen,jacMax,ovMax))chosen.push(c);
     }
     return chosen;
   }
+  /* A igualdad de número de clips gana el conjunto con mejor gancho
+     y MENOR solape total: repetirse un poco sí, pero cuanto menos
+     mejor. */
+  function setValue(list){
+    var ov=0;
+    for(var i=0;i<list.length;i++)
+      for(var j=i+1;j<list.length;j++)ov+=ovRatio(list[i],list[j]);
+    return totalScore(list)-ov*60;
+  }
   function better(a,b){
     if(a.length!==b.length)return a.length>b.length?a:b;
-    return totalScore(a)>=totalScore(b)?a:b;
+    return setValue(a)>=setValue(b)?a:b;
   }
-  function bestOf(jacMax){
-    var best=better(greedy(OV_MAX,jacMax),spacedPick(jacMax));
+  function bestOf(jacMax,ovMax){
+    var best=better(greedy(ovMax,jacMax),spacedPick(jacMax,ovMax));
     [55,45,35,0].forEach(function(ms){
-      best=better(best,packByStart(jacMax,ms))});
+      best=better(best,packByStart(jacMax,ms,ovMax))});
     return best;
   }
-  var chosen=bestOf(0.6);
+  /* Relleno de huecos: sobre los mejores ya elegidos, mete el mejor
+     clip que quepa en los tramos sin cubrir, aunque su inicio no sea
+     perfecto de frase y aunque el texto se parezca (estribillo en
+     otro momento). Solo manda el solape en el tiempo. */
+  function gapFill(base,ovMax){
+    var chosen=base.slice();
+    for(var k=0;k<cands.length&&chosen.length<want;k++){
+      var c=cands[k];
+      if(chosen.indexOf(c)>-1)continue;
+      if(fits(c,chosen,2,ovMax))chosen.push(c);
+    }
+    return chosen;
+  }
+  /* Reequilibrio: reparte el vídeo en `want` zonas iguales y elige
+     en cada zona el mejor clip que quepa con sus vecinos. Es la
+     pasada que garantiza el número cuando los mejores por gancho
+     se apelotonan y dejan huecos inutilizables. */
+  function tilePack(ovMax){
+    if(want<=1)return cands.slice(0,1);
+    var hi=Math.max(0,durTotal-clamp(targetLen,effMin,effMax));
+    var spacing=hi/(want-1),chosen=[];
+    for(var n=0;n<want;n++){
+      var ideal=spacing*n,best=null,bestVal=-1e9;
+      cands.forEach(function(c){
+        if(chosen.indexOf(c)>-1||!fits(c,chosen,2,ovMax))return;
+        if(Math.abs(c.start-ideal)>spacing*0.55+2)return;
+        var val=c.pickScore-Math.abs(c.start-ideal)*3-
+          Math.max(0,(c.end-c.start)-targetLen)*2;
+        if(val>bestVal){bestVal=val;best=c}
+      });
+      if(best)chosen.push(best);
+    }
+    return chosen;
+  }
+  /* Primero los mejores por gancho con poco solape y sin texto
+     repetido; si faltan, se relaja el texto (estribillos), luego se
+     rellenan huecos y por último se reequilibra el reparto. El
+     solape solo sube hacia el 40 % si es imprescindible, y nunca
+     pasa de ahí. Una pasada relajada solo sustituye a la anterior
+     si de verdad da MÁS clips. */
+  var chosen=bestOf(0.6,0.36);
   if(chosen.length<want){
-    /* Solo se relaja la similitud de TEXTO (estribillos que se
-       repiten en momentos distintos), nunca el solape en el tiempo. */
-    chosen=better(chosen,bestOf(0.85));
+    var relaxed=bestOf(0.85,0.36);
+    if(relaxed.length>chosen.length)chosen=relaxed;
+  }
+  if(chosen.length<want)chosen=gapFill(chosen,0.39);
+  if(chosen.length<want){
+    var repacked=better(bestOf(2,0.39),tilePack(0.395));
+    if(repacked.length>chosen.length)chosen=repacked;
   }
   /* Alineación final del inicio: cada clip nace 0,15 s antes de la
      primera palabra que se oye en él (ni a mitad de palabra, ni con
@@ -1297,14 +1387,29 @@ function pickClips(words){
         if(delta>0)c.end=Math.min(durTotal,c.end+delta);
       }
     }
-    if(c.end-c.start>effMax+0.6)c.end=c.start+effMax;
-    if(c.end-c.start<effMin-0.6)
+    if(c.end-c.start>effMax)c.end=c.start+effMax;
+    if(c.end-c.start<effMin)
       c.end=Math.min(durTotal,c.start+effMin);
-    if(c.end-c.start<effMin-0.6&&c.start>0)
+    if(c.end-c.start<effMin&&c.start>0)
       c.start=Math.max(0,c.end-effMin);
   });
-  /* Garantía final tras alinear: si algún par supera el 25 % de
-     solape, fuera el de menor gancho. Mejor menos y distintos. */
+  /* Si un clip quedó más largo que el mínimo y comparte demasiado
+     con el siguiente, se recorta ese exceso: mismo número de clips,
+     menos repetición. Nunca por debajo de la duración elegida. */
+  chosen.sort(function(a,b){return a.start-b.start});
+  for(var ti2=0;ti2+1<chosen.length;ti2++){
+    var cur=chosen[ti2],nxt=chosen[ti2+1];
+    var ovSec=cur.end-nxt.start;
+    if(ovSec<=0)continue;
+    var minLen=Math.min(cur.end-cur.start,nxt.end-nxt.start);
+    var excess=ovSec-0.35*minLen;
+    if(excess>0){
+      var trim=Math.min(excess,(cur.end-cur.start)-effMin);
+      if(trim>0)cur.end-=trim;
+    }
+  }
+  /* Garantía final tras alinear: si algún par supera el 40 % de
+     solape (repetirse bastante), fuera el de menor gancho. */
   chosen.sort(function(a,b){return b.score-a.score});
   var distinct=[];
   chosen.forEach(function(c){
@@ -1323,30 +1428,45 @@ function pickClips(words){
         Math.round(Math.max.apply(null,durs))+" s")
     :"";
   var nTxt=chosen.length===1?"1 clip distinto":chosen.length+" clips distintos";
+  var maxOv=0;
+  for(var oi2=0;oi2<chosen.length;oi2++)
+    for(var oj2=oi2+1;oj2<chosen.length;oj2++)
+      maxOv=Math.max(maxOv,ovRatio(chosen[oi2],chosen[oj2]));
+  var ovTxt=chosen.length>1
+    ?" Se repiten solo un poco: el que más comparte con otro es un "+
+      Math.round(maxOv*100)+" %."
+    :"";
+  var voiceGap=speechEnd-speechStart<durTotal*0.85;
   if(shortened)
     state.clipNote="ℹ️ Tu vídeo dura "+fmt(durTotal)+", menos que el mínimo de "+
       origMin+" s que elegiste, así que sale 1 clip acortado a todo el vídeo ("+
       Math.round(durTotal)+" s). Con un vídeo más largo saldrían más.";
   else if(!maxMode&&chosen.length<requested)
     state.clipNote="⚠️ Solo salieron "+chosen.length+" de "+requested+
-      " clips distintos "+durTxt+": en un vídeo de "+fmt(durTotal)+" no caben "+
-      requested+" clips de "+origMin+"–"+origMax+" s sin repetirse (se solaparían). "+
-      "Prefiero darte "+(chosen.length===1?"1 distinto":chosen.length+" distintos")+" que clips repetidos o cortados. "+
-      "Elige clips más cortos o un vídeo más largo para sacar más.";
+      " clips distintos "+durTxt+" en un vídeo de "+fmt(durTotal)+". "+
+      (requested>hardCapacity
+        ?"No caben "+requested+" clips de "+origMin+"–"+origMax+
+         " s sin repetirse bastante: como mucho caben "+hardCapacity+
+         " compartiendo como máximo un 40 % entre dos clips."
+        :"No pude sacar los "+requested+" sin que alguno se repitiera "+
+         "bastante (más del 40 % igual) o quedara cortado"+
+         (voiceGap?", y la voz no cubre todo el vídeo":"")+".")+
+      ovTxt+" Elige clips más cortos o un vídeo más largo para sacar más.";
   else if(maxMode&&chosen.length<want)
     state.clipNote="⭐ Modo máximos posibles: "+nTxt+" "+
-      durTxt+" en un vídeo de "+fmt(durTotal)+
-      ". No salieron más sin repetirse ni salir del rango "+origMin+"–"+origMax+
-      " s; con clips más cortos saldrían más.";
+      durTxt+" en un vídeo de "+fmt(durTotal)+"."+ovTxt+
+      " No salieron más sin repetirse bastante (más del 40 % igual) ni salir del rango "+
+      origMin+"–"+origMax+" s"+
+      (voiceGap?", y la voz no cubre todo el vídeo":"")+
+      "; con clips más cortos saldrían más.";
   else if(maxMode)
     state.clipNote="⭐ Modo máximos posibles: "+nTxt+" "+
-      durTxt+" en un vídeo de "+fmt(durTotal)+", sin solaparse. "+
+      durTxt+" en un vídeo de "+fmt(durTotal)+"."+ovTxt+" "+
       (capacity>15?"Es el tope de 15 por tanda."
-        :"Es lo máximo que cabe con clips de "+origMin+"–"+origMax+
-         " s; con clips más cortos saldrían más.");
+        :"Con clips más cortos saldrían más.");
   else
     state.clipNote="ℹ️ "+nTxt+" "+durTxt+
-      ", sin solaparse, dentro del rango "+origMin+"–"+origMax+" s que elegiste.";
+      ", dentro del rango "+origMin+"–"+origMax+" s que elegiste."+ovTxt;
   /* Frases gancho con sentido: mínimo 4 palabras, nunca repetidas
      entre clips del mismo vídeo; si no hay frase buena, una genérica
      editable distinta para cada clip. */

@@ -1318,7 +1318,10 @@ function forceDetectFace(){
     state.smooth={x:state.face.cx,y:state.face.cy};
     var big=state.faces.filter(function(f){return f.w>0.11});
     state.split=(big.length>=2&&Math.abs(big[0].cx-big[1].cx)>0.25)?14:0;
-  }else if(!state.smooth){
+  }else{
+    /* Sin cara en el inicio de este clip: olvidar la del clip anterior,
+       o el encuadre se iría a donde estaba aquella. */
+    state.face=null;state.split=0;
     state.smooth={x:0.5,y:0.42};
   }
   return found;

@@ -90,6 +90,14 @@ footer{color:var(--mut);font-size:13.5px;text-align:center;margin-top:26px}
 .fontGrid button.on{outline:2px solid var(--lime);background:var(--lime-dim)}
 .fontGrid button.on .fname{color:var(--txt)}
 .rangeHint{display:flex;justify-content:space-between;font-size:12px;color:var(--mut);font-weight:600;margin-top:-6px}
+#reactBtn{width:100%;margin-top:16px;background:#151233;border:2px dashed #5a4fa8;color:var(--txt);font-size:17px;padding:16px 18px;text-align:left}
+#reactBtn:hover{border-color:var(--lime)}
+#reactBtn.on{border-style:solid;border-color:var(--lime);background:var(--lime-dim)}
+#reactionPanel{margin-top:12px;background:#12102b;border:1px solid var(--line);border-radius:16px;padding:16px}
+#reactionPanel.closed{display:none}
+#reactionVideo{width:min(220px,60vw);aspect-ratio:9/16;object-fit:cover;border-radius:14px;background:#000;border:2px solid var(--line);display:block}
+.reactRow{display:flex;gap:14px;flex-wrap:wrap;align-items:flex-start}
+.reactRow .grow{flex:1;min-width:220px}
 </style>
 </head>
 <body>
@@ -97,7 +105,7 @@ footer{color:var(--mut);font-size:13.5px;text-align:center;margin-top:26px}
   <p class="alert" role="note">⚠️ <b>Aviso:</b> las canciones <b>SIN letra pegada</b> no se transcriben bien. Los vídeos normales de youtubers, streamers, podcast y entrevistas sí se transcriben bien. Si es una canción, elige el modo <b>«Canción»</b> y pega la letra. Y en todo: con voz clara y poco ruido de fondo sale mejor.</p>
   <span class="badge">100% gratis · sin registro · sin marca de agua</span>
   <h1>Tu vídeo entra.<br><span class="hl">Salen tus mejores clips.</span></h1>
-  <p class="mut" style="max-width:640px">La página analiza el vídeo completo, lo transcribe, saca los máximos clips posibles con más gancho (sin repetir), encuadra en vertical 9:16 siguiendo al personaje principal o en encuadre fijo, y pone subtítulos karaoke con su frase gancho, con la letra que tú mezcles para cada uno. <b style="color:var(--txt)">Todo pasa en tu dispositivo: el vídeo no se sube a ningún servidor.</b></p>
+  <p class="mut" style="max-width:640px">La página analiza el vídeo completo, lo transcribe, saca los máximos clips posibles con más gancho (sin repetir), encuadra en vertical 9:16 siguiendo al personaje principal o en encuadre fijo, y pone subtítulos karaoke con su frase gancho, con la letra que tú mezcles para cada uno. Con el botón <b style="color:var(--txt)">«😲 Reacción»</b> puedes poner una persona reaccionando arriba del clip. <b style="color:var(--txt)">Todo pasa en tu dispositivo: el vídeo no se sube a ningún servidor.</b></p>
 
   <section class="card">
     <div class="step"><div class="num">1</div><div><h2>Sube tu vídeo</h2><p class="mut small">MP4, MOV o WebM. La primera vez se descarga el modelo de transcripción (40–80 MB; la calidad Máxima, unos 250 MB y es para ordenador): mejor con wifi. Después queda guardado en el navegador.</p></div></div>
@@ -122,6 +130,34 @@ footer{color:var(--mut);font-size:13.5px;text-align:center;margin-top:26px}
         <select id="dur"><option value="18-35">Cortos · 18–35 s</option><option value="28-48" selected>Normales · 28–48 s</option><option value="40-65">Largos · 40–65 s</option></select><span class="small mut" style="display:block;margin-top:5px;font-weight:500">Se respeta este rango siempre que el vídeo lo permita; solo se acorta si el vídeo es más corto que el mínimo. Antes que clips repetidos o cortados, te entrego menos clips distintos y te lo aviso.</span></label>
       <label class="f">Calidad al exportar
         <select id="res"><option value="720" selected>720 × 1280 (ligero)</option><option value="1080">1080 × 1920 (máxima)</option></select></label>
+    </div>
+    <button type="button" id="reactBtn" aria-expanded="false" aria-controls="reactionPanel">😲 Reacción — pon una persona reaccionando arriba (opcional)</button>
+    <div id="reactionPanel" class="closed">
+      <p style="margin-top:0"><b>Reacción falsa:</b> sube un vídeo de una persona reaccionando y saldrá arriba en tus clips, con el vídeo original abajo. La reacción va siempre muda: solo se oye tu vídeo.</p>
+      <div class="reactRow">
+        <video id="reactionVideo" class="hide" controls muted playsinline preload="auto" aria-label="Vista previa de la reacción"></video>
+        <div class="grow">
+          <div class="row" style="margin-top:0">
+            <button type="button" class="ghost mini" id="reactChoose">📹 Elegir vídeo de reacción</button>
+            <button type="button" class="ghost mini hide" id="reactRemove">✕ Quitar reacción</button>
+          </div>
+          <p class="small mut" id="reactStatus">Todavía no hay reacción: tus clips saldrán como siempre, a pantalla completa.</p>
+          <label class="f" style="margin-top:10px">Tamaño de la reacción <span id="vReactSize"></span>
+            <input type="range" id="rReactSize" min="25" max="60" step="1" value="40"></label>
+          <div class="rangeHint"><span>más pequeña</span><span>más grande</span></div>
+          <label class="f" style="margin-top:8px">Posición de la reacción</label>
+          <div class="seg reactPosSeg" role="group" aria-label="Posición de la reacción">
+            <button type="button" data-pos="top" class="on" aria-pressed="true"><b>⬆ Arriba</b><span>La persona arriba, tu vídeo abajo.</span></button>
+            <button type="button" data-pos="bottom" aria-pressed="false"><b>⬇ Abajo</b><span>Tu vídeo arriba, la persona abajo.</span></button>
+          </div>
+          <label class="f" style="margin-top:12px">Inicio de la reacción <span id="vReactStart"></span>
+            <input type="range" id="rReactStart" min="0" max="30" step="0.1" value="0"></label>
+          <label class="f">…o escribe el segundo exacto
+            <input type="number" id="rReactStartNum" min="0" step="0.1" value="0"></label>
+          <p class="small mut">La reacción empieza en ese segundo cuando empieza cada clip, para sincronizar el gesto. Si es más corta que el clip, se repite en bucle; si es más larga, se corta al terminar el clip.</p>
+        </div>
+      </div>
+      <input type="file" id="reactionFile" accept="video/mp4,video/quicktime,video/webm,video/*" class="hide">
     </div>
     <details id="lyricsBox">
       <summary id="lyricsSummary">¿Tienes la transcripción o el guion? Pégalo aquí (opcional, ayuda con nombres propios)</summary>
@@ -174,6 +210,7 @@ footer{color:var(--mut);font-size:13.5px;text-align:center;margin-top:26px}
         <p style="margin-top:12px"><button class="primary" id="dlSel">⬇ Descargar este clip</button></p>
         <div class="row" id="previewOut" style="justify-content:center"></div>
         <p class="small mut" id="faceNote" style="text-align:center"></p>
+        <p class="small mut" id="reactionNote" style="text-align:center"></p>
         <div style="margin-top:14px">
           <h3 class="ctlTitle" style="margin-top:0">🎬 Encuadre</h3>
           <div class="seg frameSeg" role="group" aria-label="Modo de encuadre">
@@ -232,10 +269,11 @@ footer{color:var(--mut);font-size:13.5px;text-align:center;margin-top:26px}
 <script>
 "use strict";
 var $=function(id){return document.getElementById(id)};
-var video=$("orig"),canvas=$("prev"),ctx=canvas.getContext("2d");
+var video=$("orig"),canvas=$("prev"),ctx=canvas.getContext("2d"),rvideo=$("reactionVideo");
 var state={file:null,url:null,duration:0,words:[],captions:[],energy:[],clips:[],sel:-1,style:"amarillo",
   face:null,faces:[],split:0,detector:null,detectorTried:false,lastDetect:0,lastTs:0,prevFaces:[],
-  smooth:null,subFont:"montserrat",hookFont:"anton",fontCache:{},exporting:false,cancelExport:false,analysing:false,leftTabWhileWorking:false,cancelled:false,cancelCurrent:null,wakeLock:null,analysisStart:0,elapsedTimer:null,asrWorker:null,asrReady:false,audioCtx:null,audioDest:null,srcNode:null,playingClip:false,frameToken:0,preparing:false};
+  smooth:null,subFont:"montserrat",hookFont:"anton",fontCache:{},exporting:false,cancelExport:false,analysing:false,leftTabWhileWorking:false,cancelled:false,cancelCurrent:null,wakeLock:null,analysisStart:0,elapsedTimer:null,asrWorker:null,asrReady:false,audioCtx:null,audioDest:null,srcNode:null,playingClip:false,frameToken:0,preparing:false,
+  reaction:null,reactionUrl:null,reactionDuration:0,reactionPos:"top",reactionPreviewLoop:false};
 var FONTS={
   montserrat:{name:"Montserrat ExtraBold",family:"Montserrat",weight:900},
   poppins:{name:"Poppins Bold",family:"Poppins",weight:800},
@@ -339,6 +377,14 @@ function refreshBusyButtons(){
   $("dlSel").disabled=state.exporting;
   $("dlAll").disabled=state.exporting;
   document.querySelectorAll(".clip .exp").forEach(function(b){
+    b.disabled=state.exporting});
+  /* Cambiar/quitar la reacción (o su tamaño/posición/inicio) a mitad
+     de exportación alteraría el clip que se está grabando: bloqueado
+     hasta que termine o se cancele, igual que el vídeo principal. */
+  ["reactChoose","reactRemove","reactionFile","rReactSize",
+   "rReactStart","rReactStartNum"].forEach(function(id){
+    var el=$(id);if(el)el.disabled=state.exporting});
+  document.querySelectorAll(".reactPosSeg button").forEach(function(b){
     b.disabled=state.exporting});
 }
 /* Ajustes con los que se generaron los clips actuales: si luego se
@@ -1440,8 +1486,9 @@ function runFaceDetection(now,force){
 }
 
 /* ---------- dibujo 9:16 ---------- */
-function cropRect(faceCx,faceCy,zoom,offX,offY){
-  var vw=video.videoWidth,vh=video.videoHeight,target=9/16;
+function cropRect(faceCx,faceCy,zoom,offX,offY,target){
+  var vw=video.videoWidth,vh=video.videoHeight;
+  target=target||9/16;
   var cw,ch;
   if(vw/vh>target){ch=vh;cw=vh*target}else{cw=vw;ch=vw/target}
   cw/=zoom;ch/=zoom;
@@ -1450,6 +1497,60 @@ function cropRect(faceCx,faceCy,zoom,offX,offY){
   var x=clamp(cx-cw/2,0,Math.max(0,vw-cw));
   var y=clamp(cy-ch/2,0,Math.max(0,vh-ch));
   return{x:x,y:y,w:cw,h:ch};
+}
+/* ---------- reacción falsa ---------- */
+function reactionActive(){return !!(state.reaction&&rvideo&&rvideo.videoWidth)}
+function reactionOffset(){
+  var v=parseFloat($("rReactStartNum").value);
+  if(isNaN(v)||v<0)v=0;
+  if(state.reactionDuration>0)v=Math.min(v,Math.max(0,state.reactionDuration-0.1));
+  return v;
+}
+/* Segundo de la reacción que toca cuando el clip va por clipTime:
+   empieza en el ajuste elegido y, si se acaba antes que el clip,
+   vuelve a ese ajuste en bucle. */
+function reactionExpectedAt(clipTime,clip){
+  var off=reactionOffset();
+  if(!state.reactionDuration)return off;
+  var span=Math.max(0.1,state.reactionDuration-off);
+  var el=Math.max(0,clipTime-(clip?clip.start:0));
+  return off+(el%span);
+}
+function pauseReaction(){if(rvideo&&!rvideo.paused)rvideo.pause()}
+function playReaction(){
+  if(!state.reaction||!rvideo)return Promise.resolve();
+  rvideo.muted=true;rvideo.volume=0; /* la reacción va muda siempre */
+  var p;
+  try{p=rvideo.play()}catch(e){return Promise.resolve()}
+  return Promise.resolve(p).catch(function(){});
+}
+/* Mantiene la reacción pegada al clip mientras se previsualiza o se
+   exporta: si se acaba, bucle desde el ajuste; si se desfasa más de
+   medio segundo (seek lento, pestaña que respiró), se recoloca. */
+function syncReactionToClip(clip){
+  if(!reactionActive()||!clip||video.paused)return;
+  if(rvideo.ended){
+    try{rvideo.currentTime=reactionOffset()}catch(e){}
+    playReaction();return;
+  }
+  if(rvideo.paused){playReaction();return}
+  if(rvideo.seeking)return;
+  var exp=reactionExpectedAt(video.currentTime,clip);
+  var diff=Math.abs(rvideo.currentTime-exp);
+  if(state.reactionDuration>0){
+    var span=Math.max(0.1,state.reactionDuration-reactionOffset());
+    diff=Math.min(diff,Math.abs(span-diff));
+  }
+  if(diff>0.45){try{rvideo.currentTime=exp}catch(e){}}
+}
+/* Recorte «cover» de la reacción para llenar su banda sin deformar,
+   centrado en horizontal y con la cara (suele estar arriba) a la vista. */
+function drawReactionBand(x,y,w,h){
+  var vw=rvideo.videoWidth,vh=rvideo.videoHeight,target=w/h,cw,ch;
+  if(vw/vh>target){ch=vh;cw=vh*target}else{cw=vw;ch=vw/target}
+  var sx=clamp(vw/2-cw/2,0,Math.max(0,vw-cw));
+  var sy=clamp(vh*0.38-ch/2,0,Math.max(0,vh-ch));
+  ctx.drawImage(rvideo,sx,sy,cw,ch,x,y,w,h);
 }
 function wrapText(text,maxW,font){
   ctx.font=font;
@@ -1468,10 +1569,25 @@ function roundRect(x,y,w,h,r){
 function draw(){
   var W=canvas.width,H=canvas.height,scale=W/720;
   ctx.fillStyle="#141133";ctx.fillRect(0,0,W,H);
+  /* Bandas: con reacción, el lienzo 9:16 se divide en dos (reacción
+     arriba o abajo según se elija, vídeo original en la otra banda).
+     Sin reacción, mainY=0 y mainH=H: exactamente como siempre. */
+  var hasReaction=reactionActive();
+  var reactPct=clamp(+$("rReactSize").value||40,25,60)/100;
+  var reactH=hasReaction?Math.round(H*reactPct):0;
+  var reactTop=state.reactionPos!=="bottom";
+  var reactY=reactTop?0:H-reactH;
+  var mainY=reactTop?reactH:0;
+  var mainH=H-reactH;
   if(!video.videoWidth){
+    if(hasReaction){
+      drawReactionBand(0,reactY,W,reactH);
+      ctx.fillStyle="#ffffff";
+      ctx.fillRect(0,reactTop?reactH-3*scale:H-reactH-3*scale,W,6*scale);
+    }
     ctx.fillStyle="#b3aedd";ctx.font="700 "+(30*scale)+"px system-ui";ctx.textAlign="center";
-    ctx.fillText("Tu clip vertical",W/2,H/2-16*scale);
-    ctx.fillText("aparecerá aquí 📱",W/2,H/2+28*scale);
+    ctx.fillText("Tu clip vertical",W/2,mainY+mainH/2-16*scale);
+    ctx.fillText("aparecerá aquí 📱",W/2,mainY+mainH/2+28*scale);
     return;
   }
   var zoom=+$("rZoom").value/100,offX=+$("rX").value/100,offY=+$("rY").value/100;
@@ -1493,14 +1609,19 @@ function draw(){
   if(split){
     var two=state.faces.slice(0,2).sort(function(a,b){return a.cx-b.cx});
     [0,1].forEach(function(i){
-      var r=cropRect(two[i].cx,two[i].cy,zoom*1.15,0);
-      ctx.save();ctx.beginPath();ctx.rect(0,i*H/2,W,H/2);ctx.clip();
-      ctx.drawImage(video,r.x,r.y,r.w,r.h,0,i*H/2,W,H/2);ctx.restore();
+      var r=cropRect(two[i].cx,two[i].cy,zoom*1.15,0,0,W/(mainH/2));
+      ctx.save();ctx.beginPath();ctx.rect(0,mainY+i*mainH/2,W,mainH/2);ctx.clip();
+      ctx.drawImage(video,r.x,r.y,r.w,r.h,0,mainY+i*mainH/2,W,mainH/2);ctx.restore();
     });
-    ctx.fillStyle="#ffffff";ctx.fillRect(0,H/2-3*scale,W,6*scale);
+    ctx.fillStyle="#ffffff";ctx.fillRect(0,mainY+mainH/2-3*scale,W,6*scale);
   }else{
-    var r2=cropRect(state.smooth.x,state.smooth.y,zoom,offX,offY);
-    ctx.drawImage(video,r2.x,r2.y,r2.w,r2.h,0,0,W,H);
+    var r2=cropRect(state.smooth.x,state.smooth.y,zoom,offX,offY,W/mainH);
+    ctx.drawImage(video,r2.x,r2.y,r2.w,r2.h,0,mainY,W,mainH);
+  }
+  if(hasReaction){
+    drawReactionBand(0,reactY,W,reactH);
+    ctx.fillStyle="#ffffff";
+    ctx.fillRect(0,reactTop?reactH-3*scale:H-reactH-3*scale,W,6*scale);
   }
   var clip=state.clips[state.sel],t=video.currentTime;
   /* frase gancho */
@@ -1537,9 +1658,12 @@ function draw(){
     var maxW=0;ctx.font=font;
     lines.forEach(function(l){maxW=Math.max(maxW,ctx.measureText(l).width)});
     var boxW=Math.min(W-36*scale,maxW+44*scale);
-    /* posición vertical elegida, sin salirse nunca del encuadre */
-    var hookTop=clamp((+$("rHookY").value/100)*H,12*scale,
-      Math.max(12*scale,H-boxH-16*scale));
+    /* Posición vertical elegida dentro de la banda del vídeo
+       original (sin reacción es todo el lienzo, como siempre):
+       la frase nunca queda tapada por la banda de reacción ni
+       se sale del encuadre. */
+    var hookTop=clamp(mainY+(+$("rHookY").value/100)*mainH,mainY+12*scale,
+      Math.max(mainY+12*scale,mainY+mainH-boxH-16*scale));
     ctx.fillStyle="rgba(0,0,0,0.78)";
     roundRect((W-boxW)/2,hookTop,boxW,boxH,24*scale);ctx.fill();
     ctx.strokeStyle="#ffffff";ctx.lineWidth=3*scale;ctx.stroke();
@@ -1579,7 +1703,9 @@ function draw(){
         lines2[lines2.length-1].push(idx);lw+=ww;
       });
       var lineH=base*1.22;
-      var bottomY=H-(+$("rH").value/100)*H;
+      /* Subtítulos sobre la banda del vídeo original: si la
+         reacción va abajo, quedan por encima de ella. */
+      var bottomY=mainY+mainH-(+$("rH").value/100)*mainH;
       var startY=bottomY-lines2.length*lineH;
       ctx.textBaseline="middle";
       lines2.forEach(function(lineIdx,li){
@@ -1626,8 +1752,10 @@ function drawLoop(){
       draw();
     }
     var clip=state.clips[state.sel];
+    if(clip&&(state.playingClip||state.exporting))
+      syncReactionToClip(clip);
     if(clip&&state.playingClip&&!video.paused&&video.currentTime>=clip.end){
-      video.pause();state.playingClip=false;$("playBtn").textContent="▶ Ver clip";
+      video.pause();pauseReaction();state.playingClip=false;$("playBtn").textContent="▶ Ver clip";
     }
     requestAnimationFrame(frame);
   }
@@ -1761,10 +1889,19 @@ function playSelected(fromStart){
   var atStart=fromStart||video.currentTime<c.start+0.05||
     video.currentTime>=c.end-0.1;
   if(!atStart){
-    /* reanudar a mitad de clip: sin seek ni salto de encuadre */
-    state.playingClip=true;
+    /* Reanudar a mitad de clip: la reacción se recoloca en el
+       segundo que le toca y arrancan los dos a la vez. */
+    state.playingClip=true;state.reactionPreviewLoop=false;
     if(state.audioCtx&&state.audioCtx.state==="suspended")state.audioCtx.resume();
-    video.play().then(function(){$("playBtn").textContent="⏸ Pausar"}).catch(function(){});
+    var resume=function(){
+      if(!state.playingClip)return;
+      playReaction();
+      video.play().then(function(){$("playBtn").textContent="⏸ Pausar"}).catch(function(){});
+    };
+    if(state.reaction)
+      seekVideoTo(rvideo,reactionExpectedAt(video.currentTime,c))
+        .then(resume).catch(resume);
+    else resume();
     return;
   }
   /* Nacer encuadrado y con el subtítulo correcto: fotograma del
@@ -1777,6 +1914,7 @@ function playSelected(fromStart){
     draw();
     state.playingClip=true;
     if(state.audioCtx&&state.audioCtx.state==="suspended")state.audioCtx.resume();
+    playReaction();
     return video.play();
   }).then(function(){
     if(state.playingClip)$("playBtn").textContent="⏸ Pausar";
@@ -1786,14 +1924,27 @@ function playSelected(fromStart){
   });
 }
 $("playBtn").addEventListener("click",function(){
-  if(!video.paused){video.pause();state.playingClip=false;$("playBtn").textContent="▶ Ver clip"}
+  if(!video.paused){video.pause();pauseReaction();state.playingClip=false;$("playBtn").textContent="▶ Ver clip"}
   else playSelected();
 });
 $("restartBtn").addEventListener("click",function(){
   if(!state.clips[state.sel])return;
   playSelected(true);
 });
-video.addEventListener("pause",function(){if(!state.exporting)$("playBtn").textContent="▶ Ver clip"});
+video.addEventListener("pause",function(){
+  if(state.exporting)return;
+  $("playBtn").textContent="▶ Ver clip";
+  /* Si el play ya se reanudó cuando llega este aviso tardío, no
+     pausar la reacción que acaba de arrancar con el clip. */
+  if(video.paused)pauseReaction();
+});
+video.addEventListener("play",function(){
+  /* Reproducción suelta del vídeo original (sus controles): la
+     reacción se mueve también, en bucle, para ver la composición. */
+  if(state.reaction&&!state.exporting&&!state.playingClip){
+    state.reactionPreviewLoop=true;playReaction();
+  }
+});
 
 /* ---------- exportar ---------- */
 function ensureAudioGraph(){
@@ -1817,15 +1968,15 @@ function ensureAudioGraph(){
    llegado (eso grababa fotogramas negros o del momento anterior).
    Si el primer seek no aterriza, se reintenta una vez; solo se
    resuelve con el evento seeked o con currentTime en el destino. */
-function seekTo(t){
+function seekVideoTo(el,t){
   return new Promise(function(resolve,reject){
     var attempts=0,done=false;
     function arrived(){
-      return !video.seeking&&video.readyState>=2&&
-        Math.abs(video.currentTime-t)<0.08;
+      return !el.seeking&&el.readyState>=2&&
+        Math.abs(el.currentTime-t)<0.08;
     }
     function cleanup(){
-      video.removeEventListener("seeked",onSeeked);
+      el.removeEventListener("seeked",onSeeked);
       clearInterval(poll);clearTimeout(timer);
     }
     function finish(ok){
@@ -1834,35 +1985,37 @@ function seekTo(t){
       else reject(new Error("El vídeo no llegó al inicio del clip. "+
         "Vuelve a pulsar «Descargar este clip» o prueba en Chrome."));
     }
-    function onSeeked(){if(arrived()||Math.abs(video.currentTime-t)<0.25)finish(true)}
+    function onSeeked(){if(arrived()||Math.abs(el.currentTime-t)<0.25)finish(true)}
     function trySeek(){
       attempts++;
-      try{video.currentTime=t}catch(e){finish(false);return}
+      try{el.currentTime=t}catch(e){finish(false);return}
       clearTimeout(timer);
       timer=setTimeout(function(){
         if(done)return;
         if(arrived())finish(true);
         else if(attempts<2)trySeek(); /* un reintento */
-        else if(Math.abs(video.currentTime-t)<0.25&&video.readyState>=2)finish(true);
+        else if(Math.abs(el.currentTime-t)<0.25&&el.readyState>=2)finish(true);
         else finish(false);
       },2500);
     }
     var poll=setInterval(function(){if(arrived())finish(true)},60);
     var timer=null;
-    video.addEventListener("seeked",onSeeked);
+    el.addEventListener("seeked",onSeeked);
     if(arrived()){finish(true);return}
     trySeek();
   });
 }
+function seekTo(t){return seekVideoTo(video,t)}
 /* Espera a que el fotograma del instante actual esté decodificado y
    pintado: requestVideoFrameCallback si existe, doble rAF como
    apoyo y timeout de seguridad (en pausa puede no llegar frame nuevo). */
-function waitPaintedFrame(){
+function waitPaintedFrame(el){
+  el=el||video;
   return new Promise(function(resolve){
     var done=false;
     function finish(){if(!done){done=true;resolve()}}
-    if(video.requestVideoFrameCallback){
-      try{video.requestVideoFrameCallback(function(){finish()})}catch(e){}
+    if(el.requestVideoFrameCallback){
+      try{el.requestVideoFrameCallback(function(){finish()})}catch(e){}
     }
     requestAnimationFrame(function(){requestAnimationFrame(finish)});
     setTimeout(finish,900);
@@ -1874,9 +2027,20 @@ function waitPaintedFrame(){
    previsualizado) nace bien desde el segundo 0. */
 function prepareAtClipStart(c){
   video.pause();
+  pauseReaction();
+  state.reactionPreviewLoop=false;
   state.playingClip=false;
   $("playBtn").textContent="▶ Ver clip";
-  return ensureFonts().then(function(){return seekTo(c.start)}).then(waitPaintedFrame).then(function(){
+  return ensureFonts().then(function(){return seekTo(c.start)}).then(function(){
+    /* La reacción también nace en su segundo de ajuste, con su
+       fotograma listo antes de dar al play o de grabar. Si su seek
+       falla, se sigue con el fotograma que tenga: no bloquear el clip. */
+    if(state.reaction)
+      return seekVideoTo(rvideo,reactionOffset()).catch(function(){});
+  }).then(function(){
+    return Promise.all([waitPaintedFrame(),
+      state.reaction?waitPaintedFrame(rvideo):null]);
+  }).then(function(){
     var needFace=$("tFace").checked&&!state.detector&&!state.detectorTried;
     return needFace?initFace(true):null;
   }).then(function(){
@@ -1902,6 +2066,7 @@ function exportBlob(c,onProgress){
   function restoreVideo(){
     video.muted=prevMuted;video.volume=prevVolume;video.playbackRate=prevRate;
     if(prevVis!==null)video.style.visibility=prevVis;
+    pauseReaction();
   }
   /* 1) audio despierto y conectado; 2) fotograma inicial listo,
      cara fijada y subtítulo dibujado; 3) recién entonces grabar. */
@@ -1941,7 +2106,7 @@ function exportBlob(c,onProgress){
       var iv=null;
       function stopRec(){
         if(iv){clearInterval(iv);iv=null}
-        video.pause();
+        video.pause();pauseReaction();
         if(rec.state!=="inactive")try{rec.stop()}catch(e){}
       }
       rec.onstop=function(){
@@ -1966,18 +2131,24 @@ function exportBlob(c,onProgress){
           cancelled=true;stopRec();
         }else if(video.currentTime>=c.end-0.05||video.ended){
           if(iv){clearInterval(iv);iv=null}
-          video.pause();
+          video.pause();pauseReaction();
           setTimeout(function(){if(rec.state!=="inactive")try{rec.stop()}catch(e){}},120);
+        }else{
+          /* Bucle y sincronía de la reacción también desde aquí,
+             por si el rAF de dibujo se frena en este navegador. */
+          syncReactionToClip(c);
         }
       },100);
-      /* ORDEN CLAVE: primero arranca el grabador y acto seguido el
-         vídeo, en el mismo instante. Antes era play().then(rec.start)
-         y se perdían los primeros fotogramas/audio, con el subtítulo
-         y la voz naciendo desfasados. Si play() falla, se para el
-         grabador y se rechaza limpio, sin archivo a medias. */
+      /* ORDEN CLAVE: primero arranca el grabador y acto seguido los
+         dos vídeos a la vez (la reacción muda, desde su ajuste).
+         Antes era play().then(rec.start) y se perdían los primeros
+         fotogramas/audio, con el subtítulo y la voz desfasados. Si
+         play() del vídeo principal falla, se para el grabador y se
+         rechaza limpio, sin archivo a medias. */
       try{rec.start(250)}catch(e){
         if(iv)clearInterval(iv);restoreVideo();reject(e);return;
       }
+      playReaction();
       var playPromise;
       try{playPromise=video.play()}catch(e){playPromise=Promise.reject(e)}
       Promise.resolve(playPromise).catch(function(e){
@@ -2277,6 +2448,191 @@ $("vtype").addEventListener("change",function(){
     :"Si lo pegas, los subtítulos usarán tu texto exacto y la página solo buscará los tiempos en el audio.";
   if(song)showError("");
 });
+
+/* ---------- reacción falsa: botón, panel y controles ---------- */
+function syncReactionLabels(){
+  $("vReactSize").textContent="· "+$("rReactSize").value+"% de la altura";
+  $("vReactStart").textContent="· segundo "+(+$("rReactStartNum").value||0).toFixed(1);
+}
+function updateReactionUI(){
+  var has=!!state.reaction;
+  var btn=$("reactBtn");
+  btn.classList.toggle("on",has);
+  btn.textContent=has
+    ?"😲 Reacción activada ✓ — saldrá "+(state.reactionPos==="bottom"?"abajo":"arriba")+
+      " en tus clips (toca para cambiarla)"
+    :"😲 Reacción — pon una persona reaccionando arriba (opcional)";
+  $("reactChoose").textContent=has?"📹 Cambiar vídeo de reacción":"📹 Elegir vídeo de reacción";
+  $("reactRemove").classList.toggle("hide",!has);
+  rvideo.classList.toggle("hide",!has);
+  var note=$("reactionNote");
+  if(note)note.textContent=has
+    ?"😲 Reacción activa "+(state.reactionPos==="bottom"?"abajo":"arriba")+
+      " ("+$("rReactSize").value+"% de la altura, muda). Se cambia en el botón «Reacción» de arriba."
+    :"";
+  syncReactionLabels();
+}
+function reactionStatusText(){
+  if(!state.reaction)return "Todavía no hay reacción: tus clips saldrán como siempre, a pantalla completa.";
+  var t="✅ "+state.reaction.name;
+  if(state.reactionDuration>0)t+=" ("+fmt(state.reactionDuration)+")";
+  t+=". Saldrá "+(state.reactionPos==="bottom"?"abajo":"arriba")+
+    " en cada clip, muda, desde el segundo "+reactionOffset().toFixed(1)+".";
+  if(state.reactionDuration>0)
+    t+=" Si el clip dura más que la reacción, se repite en bucle.";
+  return t;
+}
+function loadReactionFile(f){
+  var input=$("reactionFile");
+  /* Cambiar la reacción a mitad de exportación alteraría el clip
+     que se está grabando: bloqueado con aviso, igual que el vídeo
+     principal. Durante el análisis sí se puede poner. */
+  if(state.exporting){
+    input.value="";
+    showError("⏳ Espera a que termine la exportación, o cancélala primero. "+
+      "No he cambiado la reacción para no estropear el clip que se está grabando.");
+    return;
+  }
+  if(!/^video\//.test(f.type)&&!/\.(mp4|mov|webm|m4v)$/i.test(f.name)){
+    input.value="";
+    showError("Eso no parece un vídeo de reacción. Elige un archivo MP4, MOV o WebM.");
+    return;
+  }
+  showError("");
+  input.value=""; /* poder volver a elegir el mismo archivo después */
+  if(state.reactionUrl)URL.revokeObjectURL(state.reactionUrl);
+  state.reaction={file:f,name:f.name};
+  state.reactionDuration=0;
+  state.reactionUrl=URL.createObjectURL(f);
+  rvideo.muted=true;rvideo.volume=0;rvideo.loop=false;
+  rvideo.src=state.reactionUrl;
+  $("reactionPanel").classList.remove("closed");
+  $("reactBtn").setAttribute("aria-expanded","true");
+  $("reactStatus").textContent="Cargando la reacción…";
+  updateReactionUI();
+  rvideo.onloadedmetadata=function(){
+    state.reactionDuration=isFinite(rvideo.duration)?rvideo.duration:0;
+    if(state.reactionDuration>0){
+      var maxOff=Math.max(0,Math.floor((state.reactionDuration-0.1)*10)/10);
+      $("rReactStart").max=maxOff;
+      $("rReactStartNum").max=maxOff;
+      if(reactionOffset()>maxOff){
+        $("rReactStart").value=maxOff;$("rReactStartNum").value=maxOff;
+      }
+    }
+    $("reactStatus").textContent=reactionStatusText();
+    updateReactionUI();
+    var clip=state.clips[state.sel];
+    if(state.playingClip&&clip){
+      /* Puesta en marcha a mitad de vista previa: entra ya sincronizada. */
+      state.reactionPreviewLoop=false;
+      seekVideoTo(rvideo,reactionExpectedAt(video.currentTime,clip))
+        .then(function(){if(state.playingClip)playReaction()})
+        .catch(function(){});
+    }else{
+      /* Miniatura en bucle para verla; al generar/previsualizar un
+         clip se recoloca en su segundo de ajuste. */
+      state.reactionPreviewLoop=true;
+      try{rvideo.currentTime=reactionOffset()}catch(e){}
+      playReaction();
+    }
+    draw();
+  };
+  rvideo.onerror=function(){
+    showError("Tu navegador no puede reproducir ese vídeo de reacción. Prueba a convertirlo a MP4 o ábrelo en Chrome.");
+    removeReaction(true);
+  };
+}
+function removeReaction(silent){
+  if(state.exporting){
+    if(!silent)showError("⏳ Espera a que termine la exportación, o cancélala primero. "+
+      "No he quitado la reacción para no estropear el clip que se está grabando.");
+    return;
+  }
+  pauseReaction();
+  state.reaction=null;state.reactionDuration=0;state.reactionPreviewLoop=false;
+  rvideo.removeAttribute("src");
+  try{rvideo.load()}catch(e){}
+  if(state.reactionUrl)URL.revokeObjectURL(state.reactionUrl);
+  state.reactionUrl=null;
+  $("reactStatus").textContent=reactionStatusText();
+  updateReactionUI();
+  draw();
+}
+$("reactBtn").addEventListener("click",function(){
+  var panel=$("reactionPanel"),open=panel.classList.toggle("closed");
+  $("reactBtn").setAttribute("aria-expanded",open?"false":"true");
+  if(!open)draw();
+});
+$("reactChoose").addEventListener("click",function(){$("reactionFile").click()});
+$("reactionFile").addEventListener("change",function(){
+  if($("reactionFile").files[0])loadReactionFile($("reactionFile").files[0]);
+});
+$("reactRemove").addEventListener("click",function(){removeReaction(false)});
+$("reactionPanel").addEventListener("dragover",function(e){e.preventDefault()});
+$("reactionPanel").addEventListener("drop",function(e){
+  e.preventDefault();
+  var f=e.dataTransfer.files&&e.dataTransfer.files[0];
+  if(f)loadReactionFile(f);
+});
+$("rReactSize").addEventListener("input",function(){
+  syncReactionLabels();updateReactionUI();draw();
+});
+document.querySelector(".reactPosSeg").addEventListener("click",function(e){
+  var b=e.target.closest("button[data-pos]");if(!b||state.exporting)return;
+  state.reactionPos=b.dataset.pos;
+  document.querySelectorAll(".reactPosSeg button").forEach(function(x){
+    var on=x===b;x.classList.toggle("on",on);
+    x.setAttribute("aria-pressed",on?"true":"false");
+  });
+  $("reactStatus").textContent=reactionStatusText();
+  updateReactionUI();draw();
+});
+function setReactionOffset(v,seek,fromNum){
+  if(isNaN(v)||v<0)v=0;
+  if(state.reactionDuration>0)v=Math.min(v,Math.max(0,state.reactionDuration-0.1));
+  $("rReactStart").value=v;
+  /* Mientras se escribe el número no reescribirlo: se comería el
+     punto decimal a mitad de tecleo. Se normaliza al salir (change). */
+  if(!fromNum||seek)$("rReactStartNum").value=Math.round(v*10)/10;
+  syncReactionLabels();
+  if(state.reaction)$("reactStatus").textContent=reactionStatusText();
+  if(seek&&state.reaction&&!state.playingClip&&!state.exporting){
+    /* Enseñar el fotograma de arranque elegido en la miniatura y
+       en la vista previa del clip. */
+    var wasLoop=state.reactionPreviewLoop;
+    seekVideoTo(rvideo,reactionOffset()).then(function(){
+      draw();
+      if(wasLoop&&!state.playingClip&&!state.exporting)playReaction();
+    }).catch(function(){draw()});
+  }
+  draw();
+}
+$("rReactStart").addEventListener("input",function(){
+  setReactionOffset(parseFloat($("rReactStart").value),false);
+});
+$("rReactStart").addEventListener("change",function(){
+  setReactionOffset(parseFloat($("rReactStart").value),true);
+});
+$("rReactStartNum").addEventListener("input",function(){
+  setReactionOffset(parseFloat($("rReactStartNum").value),false,true);
+});
+$("rReactStartNum").addEventListener("change",function(){
+  setReactionOffset(parseFloat($("rReactStartNum").value),true,true);
+});
+/* La reacción va muda siempre, también si se toca su miniatura. */
+rvideo.addEventListener("volumechange",function(){
+  if(!rvideo.muted||rvideo.volume!==0){rvideo.muted=true;rvideo.volume=0}
+});
+rvideo.addEventListener("seeked",function(){draw()});
+rvideo.addEventListener("ended",function(){
+  if(!state.reaction)return;
+  if(state.playingClip||state.exporting||state.reactionPreviewLoop){
+    try{rvideo.currentTime=reactionOffset()}catch(e){}
+    playReaction();
+  }
+});
+updateReactionUI();
 
 /* ---------- controles de estilo ---------- */
 $("styles").addEventListener("click",function(e){
